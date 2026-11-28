@@ -107,6 +107,87 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /version', () => {
+    it('returns the version right after the server starts, with an empty todo list', async () => {
+      const before = await get('/todos');
+      expect(before.status).toBe(200);
+      expect(await before.text()).toBe('[]');
+      const statsBefore = await get('/todos/stats');
+      expect(statsBefore.status).toBe(200);
+      expect(await statsBefore.text()).toBe('{"total":0,"open":0,"done":0}');
+
+      const res = await get('/version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"version":"1"}');
+
+      const after = await get('/todos');
+      expect(after.status).toBe(200);
+      expect(await after.text()).toBe('[]');
+      const statsAfter = await get('/todos/stats');
+      expect(statsAfter.status).toBe(200);
+      expect(await statsAfter.text()).toBe('{"total":0,"open":0,"done":0}');
+    });
+
+    it('returns exactly the version field with the string value "1"', async () => {
+      const res = await get('/version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"version":"1"}');
+
+      const body = (await (await get('/version')).json()) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['version']);
+      expect(body.version).toBe('1');
+      expect(typeof body.version).toBe('string');
+    });
+
+    it('does not depend on the todo list', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const listBefore = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const first = await (await get('/version')).text();
+      const second = await (await get('/version')).text();
+      expect(first).toBe('{"version":"1"}');
+      expect(second).toBe('{"version":"1"}');
+
+      const listAfter = await (await get('/todos')).text();
+      const statsAfter = await (await get('/todos/stats')).text();
+      expect(listAfter).toBe(listBefore);
+      expect(statsAfter).toBe(statsBefore);
+
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/version')).text();
+      const filtered = await (await get('/version?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"version":"1"}');
+    });
+
+    it('keeps the existing 404 outside the exact path and method', async () => {
+      for (const path of ['/version/', '/Version']) {
+        const res = await get(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+
+      const posted = await post('/version');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const head = await fetch(`${baseUrl}/version`, { method: 'HEAD' });
+      expect(head.status).toBe(404);
+      expect(await head.text()).toBe('');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
