@@ -107,6 +107,57 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /version', () => {
+    it('returns the fixed version', async () => {
+      const res = await get('/version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"version":"1"}');
+    });
+
+    it('does not depend on the state of the todo list', async () => {
+      const empty = await (await get('/version')).text();
+
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const filled = await (await get('/version')).text();
+      expect(filled).toBe(empty);
+      expect(filled).toBe('{"version":"1"}');
+    });
+
+    it('does not change the todos', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      await get('/version');
+      const after = await (await get('/todos')).text();
+
+      expect(after).toBe(before);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/version')).text();
+      const filtered = await (await get('/version?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"version":"1"}');
+    });
+
+    it('keeps the existing 404 for unknown paths', async () => {
+      const res = await get('/version/');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('keeps the existing 404 for non-GET methods', async () => {
+      const res = await post('/version');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
