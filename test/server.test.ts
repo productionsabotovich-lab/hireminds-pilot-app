@@ -107,6 +107,67 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /version', () => {
+    it('returns the fixed version for an empty list', async () => {
+      const res = await get('/version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"version":"1"}');
+    });
+
+    it('returns the version as the only field', async () => {
+      const body = (await (await get('/version')).json()) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['version']);
+      expect(typeof body.version).toBe('string');
+      expect(body.version).toBe('1');
+    });
+
+    it('returns the same version with todos and does not change them', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const first = await get('/version');
+      const second = await get('/version');
+      expect(first.status).toBe(200);
+      expect(await first.text()).toBe('{"version":"1"}');
+      expect(await second.text()).toBe('{"version":"1"}');
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+    });
+
+    it('does not consume todo ids', async () => {
+      await addTodo('a');
+      await get('/version');
+      await get('/version');
+
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/version')).text();
+      const filtered = await (await get('/version?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"version":"1"}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/version');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailing = await get('/version/');
+      expect(trailing.status).toBe(404);
+      expect(await trailing.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
