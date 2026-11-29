@@ -107,6 +107,91 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /runtime-info', () => {
+    const expected = { service: 'todo-api', schemaVersion: 1 };
+
+    it('returns constant service information for an empty list', async () => {
+      const res = await get('/runtime-info');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toEqual(expected);
+      expect(Object.keys(body).sort()).toEqual(['schemaVersion', 'service']);
+    });
+
+    it('returns the same information for a filled list', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+      await post('/todos/1/complete');
+
+      const res = await get('/runtime-info');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(expected);
+    });
+
+    it('does not change the todos and keeps the next id', async () => {
+      await addTodo('a');
+      await addTodo('b');
+
+      const before = await (await get('/todos')).text();
+      const first = await (await get('/runtime-info')).text();
+      const second = await (await get('/runtime-info')).text();
+      const after = await (await get('/todos')).text();
+
+      expect(after).toBe(before);
+      expect(second).toBe(first);
+      expect(JSON.parse(first)).toEqual(expected);
+
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('keeps the todos listing and its filters working', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      await get('/runtime-info');
+
+      const all = await get('/todos');
+      expect(all.status).toBe(200);
+      const allItems = await all.json();
+      expect(allItems).toEqual([
+        { id: 1, title: 'a', done: true },
+        { id: 2, title: 'b', done: false },
+      ]);
+
+      const open = await get('/todos?filter=open');
+      expect(await open.json()).toEqual([{ id: 2, title: 'b', done: false }]);
+
+      const done = await get('/todos?filter=done');
+      expect(await done.json()).toEqual([{ id: 1, title: 'a', done: true }]);
+
+      const explicitAll = await get('/todos?filter=all');
+      expect(await explicitAll.json()).toEqual(allItems);
+
+      const unknown = await get('/todos?filter=unknown');
+      expect(await unknown.json()).toEqual(allItems);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/runtime-info')).text();
+      const filtered = await (await get('/runtime-info?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(JSON.parse(filtered)).toEqual(expected);
+    });
+
+    it('keeps the existing 404 for other methods and a trailing slash', async () => {
+      const posted = await post('/runtime-info');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailing = await get('/runtime-info/');
+      expect(trailing.status).toBe(404);
+      expect(await trailing.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

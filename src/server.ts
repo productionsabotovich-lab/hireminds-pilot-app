@@ -1,8 +1,12 @@
 // HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// Плюс сведения о сервисе: GET /runtime-info.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
 
 let state: TodoList = emptyList();
+
+// Постоянные сведения о сервисе: не зависят от состояния списка задач.
+const RUNTIME_INFO = { service: 'todo-api', schemaVersion: 1 } as const;
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -28,6 +32,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       }
       if (req.method === 'GET' && url.pathname === '/todos/stats') {
         return send(res, 200, todoStats(state));
+      }
+      if (req.method === 'GET' && url.pathname === '/runtime-info') {
+        return send(res, 200, RUNTIME_INFO);
       }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);
