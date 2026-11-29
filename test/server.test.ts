@@ -107,6 +107,50 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /service-info', () => {
+    it('returns the service name as JSON', async () => {
+      const res = await get('/service-info');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      expect(text).toBe('{"service":"hireminds-pilot-app"}');
+      expect(JSON.parse(text)).toEqual({ service: 'hireminds-pilot-app' });
+    });
+
+    it('does not read or change the todos', async () => {
+      const empty = await (await get('/service-info')).text();
+
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      const filled = await (await get('/service-info')).text();
+      const after = await (await get('/todos')).text();
+
+      expect(filled).toBe(empty);
+      expect(filled).toBe('{"service":"hireminds-pilot-app"}');
+      expect(after).toBe(before);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/service-info')).text();
+      const withParams = await (await get('/service-info?filter=all&name=x')).text();
+      expect(withParams).toBe(plain);
+      expect(withParams).toBe('{"service":"hireminds-pilot-app"}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/service-info');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailingSlash = await get('/service-info/');
+      expect(trailingSlash.status).toBe(404);
+      expect(await trailingSlash.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
