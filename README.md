@@ -24,6 +24,7 @@ npm run check                # проверить типы
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
+| `GET /todo-runtime` | Сведения о сервисе и runtime: `{"service":"todo-api","runtime":"node"}` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
 
