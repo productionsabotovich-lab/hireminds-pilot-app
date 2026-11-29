@@ -41,6 +41,63 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /todo-count', () => {
+    it('returns exactly zero and JSON content type for an empty list', async () => {
+      const res = await get('/todo-count');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"count":0}');
+    });
+
+    it('reflects each added record', async () => {
+      await addTodo('a');
+      const first = await get('/todo-count');
+      expect(first.status).toBe(200);
+      expect(await first.text()).toBe('{"count":1}');
+      await addTodo('b');
+      const second = await get('/todo-count');
+      expect(second.status).toBe(200);
+      expect(await second.text()).toBe('{"count":2}');
+    });
+
+    it('includes completed todos and agrees with stats', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      expect((await post('/todos/1/complete')).status).toBe(200);
+      const count = await (await get('/todo-count')).json();
+      const stats = await (await get('/todos/stats')).json();
+      expect(count).toEqual({ count: 2 });
+      expect(count.count).toBe(stats.total);
+    });
+
+    it('preserves todos and identifiers on repeated reads', async () => {
+      await addTodo('a');
+      const before = await (await get('/todos')).text();
+      const first = await (await get('/todo-count')).text();
+      expect(first).toBe('{"count":1}');
+      expect(await (await get('/todo-count')).text()).toBe(first);
+      expect(await (await get('/todos')).text()).toBe(before);
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it('ignores query parameters including filters', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+      const res = await get('/todo-count?filter=open&unknown=value');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"count":1}');
+    });
+
+    it('keeps 404 for a trailing slash and non-GET methods', async () => {
+      for (const res of [await get('/todo-count/'), await post('/todo-count')]) {
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, emptyList, listTodos, todoCount, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -93,5 +93,37 @@ describe('todoStats', () => {
   it('is deterministic', () => {
     const list = listWithOneDone();
     expect(todoStats(list)).toEqual(todoStats(list));
+  });
+});
+
+
+describe('todoCount', () => {
+  it('counts an empty list', () => {
+    expect(todoCount(emptyList())).toBe(0);
+  });
+
+  it('counts all records including completed todos and agrees with stats', () => {
+    let { list } = addTodo(emptyList(), 'a');
+    list = addTodo(list, 'b').list;
+    list = addTodo(list, 'c').list;
+    expect(todoCount(list)).toBe(3);
+    list = completeTodo(list, 1);
+    expect(todoCount(list)).toBe(3);
+    expect(todoCount(list)).toBe(todoStats(list).total);
+  });
+
+  it('is deterministic and preserves frozen state and element identities', () => {
+    const { list } = addTodo(emptyList(), 'a');
+    const items = list.items;
+    const elements = [...items];
+    const snapshot = structuredClone(list);
+    items.forEach(Object.freeze);
+    Object.freeze(items);
+    Object.freeze(list);
+    expect(todoCount(list)).toBe(1);
+    expect(todoCount(list)).toBe(1);
+    expect(list).toEqual(snapshot);
+    expect(list.items).toBe(items);
+    list.items.forEach((todo, index) => expect(todo).toBe(elements[index]));
   });
 });

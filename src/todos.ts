@@ -37,3 +37,7 @@ export function todoStats(list: TodoList): TodoStats {
   const total = list.items.length;
   return { total, open: total - done, done };
 }
+
+export function todoCount(list: TodoList): number {
+  return list.items.length;
+}
