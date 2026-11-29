@@ -1,7 +1,6 @@
 # PIL-93 — GET /service-version
 
-Редакция 2 от 2026-11-29. Статус: объём предложен, ожидает утверждения PM.
-Реализация и HTTP-тесты выполняются после утверждения (фаза Developer).
+Редакция 2 от 2026-11-29. Объём утверждён PM 2026-11-29; реализация выполнена в фазе Developer.
 
 Редакция 2 уточняет поведение маршрута при **неизвестном** query-параметре
 (например `?client=unknown`) — по замечанию PM от 2026-11-29. Контракт маршрута,
@@ -282,6 +281,30 @@ dev-зависимости (`npm ci --include=dev`). Внешние сервис
 
 ## Граница фазы
 
-Объём предложен редакцией 2 и ожидает утверждения. Реализация, добавление HTTP-тестов
-и открытие PR выполняются после утверждения в фазе Developer; декомпозиция на задачи
-не выполняется.
+Объём редакции 2 утверждён PM 2026-11-29. Реализация и HTTP-тесты выполнены
+в существующей ветке и PR #52; декомпозиция на задачи не выполнялась.
+
+## Проверка реализации (Developer, 2026-11-29)
+
+Локально: `npm run check` — passed; `npm test` — 2 файла, 27 тестов passed
+(6 новых HTTP-кейсов в группе `GET /service-version`); `npm run build` — passed.
+Новая ветка обработчика обращается только к константе ответа и `send`.
+Изменены только три файла согласованного объёма.
+
+Наблюдения на собранном сервере (`npm start`), все ответы имеют
+`Content-Type: application/json; charset=utf-8`:
+
+| Запрос / состояние | HTTP | Фактическое тело |
+| --- | --- | --- |
+| GET /service-version, пустой и смешанный список | 200 | `{"service":"todo-api","apiVersion":1}` |
+| GET /service-version?filter=open | 200 | `{"service":"todo-api","apiVersion":1}` |
+| GET /service-version?client=unknown | 200 | `{"service":"todo-api","apiVersion":1}` |
+| GET /todos, пустой список | 200 | `[]` |
+| GET /todos, до и после чтения версии | 200 | `[{"id":1,"title":"a","done":true},{"id":2,"title":"b","done":false}]` |
+| GET /todos?filter=open | 200 | `[{"id":2,"title":"b","done":false}]` |
+| GET /todos?filter=done | 200 | `[{"id":1,"title":"a","done":true}]` |
+| GET /todos/stats | 200 | `{"total":2,"open":1,"done":1}` |
+| POST /service-version; GET /service-version/ | 404 | `{"error":"not found"}` |
+
+Две задачи созданы через POST /todos (201); POST /todos/1/complete вернул
+200 и `{"ok":true}`. Сохранность следующего id (3) проверена HTTP-тестом.
