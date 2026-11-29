@@ -4,6 +4,8 @@ export type Todo = { id: number; title: string; done: boolean };
 
 export type TodoList = { nextId: number; items: Todo[] };
 
+export type TodoState = { open: number; done: number };
+
 export type TodoStats = { total: number; open: number; done: number };
 
 export function emptyList(): TodoList {
@@ -36,4 +38,14 @@ export function todoStats(list: TodoList): TodoStats {
   }
   const total = list.items.length;
   return { total, open: total - done, done };
+}
+
+export function todoState(list: TodoList): TodoState {
+  const { open, done } = todoStats(list);
+  return { open, done };
+}
+
+export function deleteTodo(list: TodoList, id: number): TodoList {
+  if (!list.items.some((t) => t.id === id)) throw new Error(`todo ${id} not found`);
+  return { ...list, items: list.items.filter((t) => t.id !== id) };
 }

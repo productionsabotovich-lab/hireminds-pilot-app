@@ -107,6 +107,104 @@ describe('server routes', () => {
     });
   });
 
+
+  async function remove(path: string): Promise<void> {
+    const res = await fetch(baseUrl + path, { method: 'DELETE', body: 'ignored' });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect(res.headers.get('content-type')).toBeNull();
+    expect(res.headers.get('content-length')).toBeNull();
+  }
+
+  async function expectState(body: string, path = '/todo-state'): Promise<void> {
+    const res = await get(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await res.text()).toBe(body);
+  }
+
+  describe('GET /todo-state', () => {
+    it('returns exact zero counters for a fresh list', async () => {
+      await expectState('{"open":0,"done":0}');
+    });
+
+    it('reflects additions and completion without counting completion twice', async () => {
+      await addTodo('a');
+      await expectState('{"open":1,"done":0}');
+      await addTodo('b');
+      expect((await post('/todos/2/complete')).status).toBe(200);
+      await expectState('{"open":1,"done":1}');
+      await post('/todos/2/complete');
+      await expectState('{"open":1,"done":1}');
+      await post('/todos/1/complete');
+      await expectState('{"open":0,"done":2}');
+    });
+
+    it('preserves todos and ids, ignores queries and agrees with stats', async () => {
+      await addTodo('a'); await addTodo('b');
+      await post('/todos/2/complete');
+      const before = await (await get('/todos')).text();
+      await expectState('{"open":1,"done":1}');
+      await expectState('{"open":1,"done":1}');
+      await expectState('{"open":1,"done":1}', '/todo-state?filter=open&unknown=x');
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":2,"open":1,"done":1}');
+      expect(await (await post('/todos', { title: 'c' })).json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('keeps 404 for a trailing slash and other methods', async () => {
+      for (const res of [await get('/todo-state/'), await post('/todo-state')]) {
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+
+    it('returns zeros immediately after deleting the last todo', async () => {
+      await addTodo('last');
+      await remove('/todos/1');
+      await expectState('{"open":0,"done":0}');
+    });
+
+    it('transitions from a nonempty mixed list to an empty list', async () => {
+      await addTodo('open'); await addTodo('done');
+      await post('/todos/2/complete');
+      await expectState('{"open":1,"done":1}');
+      await remove('/todos/1');
+      await expectState('{"open":0,"done":1}');
+      await remove('/todos/2');
+      await expectState('{"open":0,"done":0}');
+      expect(await (await get('/todos')).text()).toBe('[]');
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":0,"open":0,"done":0}');
+    });
+  });
+
+  describe('DELETE /todos/:id', () => {
+    it('ignores query and body, accepts leading zeros and never reuses ids', async () => {
+      await addTodo('a');
+      await remove('/todos/001?filter=open');
+      expect(await (await get('/todos')).text()).toBe('[]');
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":0,"open":0,"done":0}');
+      expect(await (await post('/todos', { title: 'b' })).json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it('keeps unknown ids, repeated deletion and invalid routes at 404 without mutation', async () => {
+      await addTodo('a'); await addTodo('b');
+      await remove('/todos/1');
+      const before = await (await get('/todos')).text();
+      for (const [method, path] of [
+        ['DELETE', '/todos/1'], ['DELETE', '/todos/999'], ['DELETE', '/todos'],
+        ['DELETE', '/todos/abc'], ['DELETE', '/todos/-1'], ['DELETE', '/todos/'],
+        ['DELETE', '/todos/2/complete'], ['PUT', '/todos/2'], ['PATCH', '/todos/2'],
+        ['POST', '/todos/2'], ['OPTIONS', '/todos/2'],
+      ]) {
+        const res = await fetch(baseUrl + path, { method });
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+      expect(await (await get('/todos')).text()).toBe(before);
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

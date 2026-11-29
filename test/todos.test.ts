@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, deleteTodo, emptyList, listTodos, todoState, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -93,5 +93,56 @@ describe('todoStats', () => {
   it('is deterministic', () => {
     const list = listWithOneDone();
     expect(todoStats(list)).toEqual(todoStats(list));
+  });
+});
+
+describe('todoState', () => {
+  it('counts empty, open, mixed and completed lists consistently with stats', () => {
+    let list = emptyList();
+    expect(todoState(list)).toEqual({ open: 0, done: 0 });
+    for (const title of ['a', 'b', 'c']) list = addTodo(list, title).list;
+    expect(todoState(list)).toEqual({ open: 3, done: 0 });
+    list = completeTodo(list, 1);
+    expect(todoState(list)).toEqual({ open: 2, done: 1 });
+    for (const current of [emptyList(), list, completeTodo(completeTodo(list, 2), 3)]) {
+      const { open, done } = todoStats(current);
+      expect(todoState(current)).toEqual({ open, done });
+    }
+    list = completeTodo(completeTodo(list, 2), 3);
+    expect(todoState(completeTodo(list, 1))).toEqual({ open: 0, done: 3 });
+  });
+
+  it('is deterministic and preserves frozen input and element identities', () => {
+    const list = addTodo(emptyList(), 'a').list;
+    const items = list.items;
+    const todo = items[0];
+    const snapshot = JSON.stringify(list);
+    Object.freeze(todo); Object.freeze(items); Object.freeze(list);
+    expect(todoState(list)).toEqual(todoState(list));
+    expect(JSON.stringify(list)).toBe(snapshot);
+    expect(list.items).toBe(items);
+    expect(list.items[0]).toBe(todo);
+  });
+});
+
+describe('deleteTodo', () => {
+  it('preserves frozen input, remaining identities, order and the next id', () => {
+    let list = emptyList();
+    for (const title of ['a', 'b', 'c']) list = addTodo(list, title).list;
+    list = completeTodo(list, 3);
+    const items = list.items;
+    const snapshot = JSON.stringify(list);
+    items.forEach(Object.freeze); Object.freeze(items); Object.freeze(list);
+    const result = deleteTodo(list, 2);
+    expect(result).not.toBe(list);
+    expect(result.items).toEqual([items[0], items[2]]);
+    expect(result.items[0]).toBe(items[0]);
+    expect(result.items[1]).toBe(items[2]);
+    expect(result.nextId).toBe(list.nextId);
+    expect(addTodo(result, 'd').todo.id).toBe(list.nextId);
+    expect(deleteTodo(list, 2)).toEqual(result);
+    expect(JSON.stringify(list)).toBe(snapshot);
+    expect(list.items).toBe(items);
+    expect(() => deleteTodo(list, 99)).toThrow('todo 99 not found');
   });
 });

@@ -1,6 +1,6 @@
 // HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
+import { addTodo, completeTodo, deleteTodo, emptyList, listTodos, todoState, todoStats, type TodoList } from './todos.js';
 
 let state: TodoList = emptyList();
 
@@ -38,6 +38,20 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/todo-state') {
+        return send(res, 200, todoState(state));
+      }
+      const deletion = url.pathname.match(/^\/todos\/(\d+)$/);
+      if (req.method === 'DELETE' && deletion) {
+        const id = Number(deletion[1]);
+        if (!state.items.some((todo) => todo.id === id)) {
+          return send(res, 404, { error: 'not found' });
+        }
+        state = deleteTodo(state, id);
+        res.writeHead(204);
+        res.end();
+        return;
       }
       return send(res, 404, { error: 'not found' });
     } catch (error) {

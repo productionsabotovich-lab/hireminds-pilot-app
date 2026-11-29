@@ -24,6 +24,8 @@ npm run check                # проверить типы
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
+| `GET /todo-state` | Состояние списка: `open`, `done` |
+| `DELETE /todos/:id` | Удалить дело (204, пустое тело) |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
 
@@ -34,6 +36,9 @@ npm run check                # проверить типы
 $ curl -s http://127.0.0.1:3000/todos/stats
 {"total":3,"open":2,"done":1}
 ```
+
+Запрос `GET /todo-state` только читает весь список и игнорирует query-параметры.
+Пример ответа: `{"open":2,"done":1}`. После удаления последнего дела: `{"open":0,"done":0}`.
 
 Состояние хранится в памяти процесса и теряется при перезапуске.
 
