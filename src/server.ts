@@ -1,8 +1,11 @@
-// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// HTTP-интерфейс над списком дел: GET /api-info, GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
 
 let state: TodoList = emptyList();
+
+// Сведения о сервисе: постоянный ответ, не зависящий от списка задач.
+const apiInfo = { service: 'todo-api', apiVersion: 1 };
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -28,6 +31,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       }
       if (req.method === 'GET' && url.pathname === '/todos/stats') {
         return send(res, 200, todoStats(state));
+      }
+      if (req.method === 'GET' && url.pathname === '/api-info') {
+        return send(res, 200, apiInfo);
       }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);
