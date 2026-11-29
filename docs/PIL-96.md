@@ -456,3 +456,32 @@ query-строки, границы пути и метода, неизменно�
 Спецификация подготовлена в фазе spec (редакция 2); решение об объёме открывает платформа.
 Реализация не начата, декомпозиция на задачи не выполнялась. В рабочем дереве изменён
 только `docs/PIL-96.md`.
+
+## Реализация — отчёт Developer от 2026-11-29
+
+Спецификация редакции 2 утверждена платформой 2026-11-29; разделы выше сохранены
+как история фазы spec. Реализован постоянный ответ через `send` и сопоставление
+`url.pathname`; новая ветка не обращается к состоянию или функциям списка задач.
+В `test/server.test.ts` добавлены семь кейсов T1–T7, включая отдельный
+`ignores an unknown query parameter`. В README добавлена строка API.
+
+Локальные проверки: `npm run check` — passed; `npm test` — passed (28 тестов,
+16 HTTP и 12 доменных); `npm run build` — passed; `git diff --check` — passed.
+
+Фактические наблюдения на собранном `dist/server.js` через HTTP (2026-11-29).
+Во всех строках `Content-Type: application/json; charset=utf-8`:
+
+| Запрос / состояние | Статус | Наблюдавшееся тело |
+| --- | --- | --- |
+| `GET /service-version`, пустой список | 200 | `{"service":"todo-api","apiVersion":1}` |
+| `GET /todos`, пустой список | 200 | `[]` |
+| `GET /service-version`, после добавления `a`, `b` и завершения `a` | 200 | `{"service":"todo-api","apiVersion":1}` |
+| `GET /service-version?filter=open`, тот же список | 200 | `{"service":"todo-api","apiVersion":1}` |
+| `GET /service-version?client=unknown`, тот же список | 200 | `{"service":"todo-api","apiVersion":1}` |
+| `GET /todos`, после чтения версии | 200 | `[{"id":1,"title":"a","done":true},{"id":2,"title":"b","done":false}]` |
+| `POST /todos` с `{"title":"c"}`, после чтения версии | 201 | `{"id":3,"title":"c","done":false}` |
+| `GET /service-version/` | 404 | `{"error":"not found"}` |
+| `POST /service-version` | 404 | `{"error":"not found"}` |
+
+Независимое ревью и QA выполняются соответствующими ролями после поставки PR.
+Зависимости, доменная модель, CI и чужие ветки не изменялись.

@@ -23,6 +23,7 @@ npm run check                # проверить типы
 | Метод и путь | Что делает |
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
+| `GET /service-version` | Постоянный ответ `{"service":"todo-api","apiVersion":1}`; query-параметры игнорируются, список дел не меняется |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |

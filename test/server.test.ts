@@ -41,6 +41,102 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /service-version', () => {
+    it('returns the constant service and numeric API version', async () => {
+      const res = await get('/service-version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const body = await res.json();
+      expect(body).toEqual({ service: 'todo-api', apiVersion: 1 });
+      expect(Object.keys(body).sort()).toEqual(['apiVersion', 'service']);
+    });
+
+    it('returns the same response for empty, populated and mixed lists', async () => {
+      const empty = await (await get('/service-version')).text();
+      await addTodo('a');
+      await addTodo('b');
+      expect(await (await get('/service-version')).text()).toBe(empty);
+      await post('/todos/1/complete');
+      expect(await (await get('/service-version')).text()).toBe(empty);
+      expect(await (await get('/service-version')).text()).toBe(empty);
+    });
+
+    it('preserves todos and the next id across repeated reads and query parameters', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      const before = await get('/todos');
+      const beforeBody = await before.text();
+      for (const path of ['/service-version', '/service-version', '/service-version?client=unknown']) {
+        expect((await get(path)).status).toBe(200);
+      }
+      const after = await get('/todos');
+      expect(after.status).toBe(before.status);
+      expect(after.headers.get('content-type')).toBe(before.headers.get('content-type'));
+      expect(await after.text()).toBe(beforeBody);
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('preserves the empty list and all existing todo filters', async () => {
+      const empty = await get('/todos');
+      expect(empty.status).toBe(200);
+      expect(empty.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await empty.text()).toBe('[]');
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      await get('/service-version');
+      const all = [{ id: 1, title: 'a', done: true }, { id: 2, title: 'b', done: false }];
+      for (const [query, expected] of [
+        ['', all], ['?filter=all', all], ['?filter=unknown', all],
+        ['?filter=open', [all[1]]], ['?filter=done', [all[0]]],
+      ] as const) {
+        const res = await get(`/todos${query}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(await res.json()).toEqual(expected);
+      }
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/service-version')).text();
+      for (const query of ['filter=open', 'client=web', 'client=', 'client=unknown&version=2', 'filter=weird', 'filter=open&client=unknown']) {
+        const res = await get(`/service-version?${query}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(await res.text()).toBe(plain);
+      }
+    });
+
+    it('ignores an unknown query parameter', async () => {
+      const plain = await get('/service-version');
+      expect(plain.status).toBe(200);
+      const plainBody = await plain.text();
+
+      const res = await get('/service-version?client=unknown');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe(plainBody);
+      expect(plainBody).toBe('{"service":"todo-api","apiVersion":1}');
+
+      const unknown = (await (await get('/service-version?client=unknown')).json()) as Record<
+        string,
+        unknown
+      >;
+      expect(unknown).toEqual({ service: 'todo-api', apiVersion: 1 });
+      expect(Object.keys(unknown).sort()).toEqual(['apiVersion', 'service']);
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      for (const res of [await post('/service-version'), await get('/service-version/'), await get('/?filter=open')]) {
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
