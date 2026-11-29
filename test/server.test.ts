@@ -107,6 +107,74 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /client-capabilities', () => {
+    it('reports the client capabilities for an empty list', async () => {
+      const res = await get('/client-capabilities');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"listTodos":true,"createTodos":true}');
+    });
+
+    it('returns exactly two boolean flags', async () => {
+      const body = (await (await get('/client-capabilities')).json()) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['listTodos', 'createTodos']);
+      expect(body.listTodos).toBe(true);
+      expect(body.createTodos).toBe(true);
+      expect(typeof body.listTodos).toBe('boolean');
+      expect(typeof body.createTodos).toBe('boolean');
+    });
+
+    it('returns the same answer for a filled list and repeated requests', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const first = await get('/client-capabilities');
+      expect(first.status).toBe(200);
+      expect(await first.text()).toBe('{"listTodos":true,"createTodos":true}');
+
+      const second = await get('/client-capabilities');
+      expect(second.status).toBe(200);
+      expect(await second.text()).toBe('{"listTodos":true,"createTodos":true}');
+    });
+
+    it('does not change the todos and does not consume identifiers', async () => {
+      await addTodo('a');
+      await addTodo('b');
+
+      const todosBefore = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      expect((await get('/client-capabilities')).status).toBe(200);
+
+      const todosAfter = await (await get('/todos')).text();
+      const statsAfter = await (await get('/todos/stats')).text();
+      expect(todosAfter).toBe(todosBefore);
+      expect(statsAfter).toBe(statsBefore);
+
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/client-capabilities')).text();
+      const probed = await (await get('/client-capabilities?probe=1')).text();
+      expect(probed).toBe(plain);
+      expect(probed).toBe('{"listTodos":true,"createTodos":true}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/client-capabilities');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailing = await get('/client-capabilities/');
+      expect(trailing.status).toBe(404);
+      expect(await trailing.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

@@ -24,6 +24,7 @@ npm run check                # проверить типы
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
+| `GET /client-capabilities` | Доступные клиенту операции над делами: HTTP 200 и `{"listTodos":true,"createTodos":true}` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
 
@@ -33,6 +34,14 @@ npm run check                # проверить типы
 ```
 $ curl -s http://127.0.0.1:3000/todos/stats
 {"total":3,"open":2,"done":1}
+```
+
+Перечень возможностей клиента фиксирован и не зависит от состояния списка дел, запрос ничего не
+меняет. Пример ответа:
+
+```
+$ curl -s http://127.0.0.1:3000/client-capabilities
+{"listTodos":true,"createTodos":true}
 ```
 
 Состояние хранится в памяти процесса и теряется при перезапуске.
