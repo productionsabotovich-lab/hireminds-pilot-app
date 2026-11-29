@@ -1,6 +1,6 @@
 # PIL-95 — GET /api-info
 
-Редакция 1. Статус: подготовлена к утверждению объёма. Реализация не начата.
+Редакция 1. Статус: объём утверждён 2026-11-29, реализация выполнена в фазе code.
 
 ## Цель и основания
 
@@ -53,8 +53,9 @@
 
 Допустимые изменения после утверждения: `src/server.ts`, `test/server.test.ts`,
 `docs/PIL-95.md`; в `README.md` — только строка нового маршрута в таблице API.
-Модель и чистые функции задач не требуют изменений. В текущей фазе создаётся
-только спецификация; декомпозиция, реализация и открытие PR не выполняются.
+Модель и чистые функции задач не требуют изменений. В фазе code внесены только
+перечисленные изменения; декомпозиция на отдельные задачи и дополнительные
+маршруты не выполнялись.
 
 Вне объёма: динамическая версия из package.json, SHA сборки (включая маркер
 8a5caf7 из заголовка задачи), диагностика здоровья, UI, авторизация,
@@ -87,5 +88,45 @@ HTTP-клиент fetch. Внешние сервисы для маршрута �
 
 ## Вопросы к PM
 
-Нерешённых продуктовых вопросов нет. Редакция 1 подлежит решению об объёме
+Нерешённых продуктовых вопросов нет. Редакция 1 подлежит решению об объёму
 на платформе; это решение роль Аналитик самостоятельно не открывает.
+
+## Наблюдённые результаты проверок
+
+Реализация: `src/server.ts` — постоянная константа `apiInfo` и ветка маршрута
+`GET /api-info` → `send(res, 200, apiInfo)`; состояние списка не читается.
+`test/server.test.ts` — группа `GET /api-info` (4 кейса) и четыре кейса в группе
+`existing routes` на сохранение прежнего контракта `GET /todos`.
+`README.md` — строка нового маршрута в таблице API.
+
+Локально (ветка `hm/PIL-95-s1-n1-1-get-api-info-8a5caf7`):
+
+- `npm run check` — успешно, без ошибок типов.
+- `npm test` — `Test Files 2 passed (2)`, `Tests 29 passed (29)`
+  (в `test/server.test.ts` 17 кейсов, в `test/todos.test.ts` 12 кейсов).
+
+Ручной прогон собранного сервера (`npm run build`, затем `node dist/server.js`,
+запросы через `fetch`); те же значения подтверждены кейсами `test/server.test.ts`:
+
+`GET /api-info`:
+
+| Запрос | Статус | Content-Type | Тело |
+| --- | --- | --- | --- |
+| `GET /api-info` (пустой список) | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","apiVersion":1}` |
+| `GET /api-info` (две задачи, одна выполнена) | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","apiVersion":1}` |
+| `GET /api-info?filter=open` | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","apiVersion":1}` |
+| `GET /api-info/` | 404 | `application/json; charset=utf-8` | `{"error":"not found"}` |
+| `POST /api-info` | 404 | `application/json; charset=utf-8` | `{"error":"not found"}` |
+
+`GET /todos` (прежний контракт сохранён):
+
+| Запрос | Статус | Content-Type | Тело |
+| --- | --- | --- | --- |
+| `GET /todos` (пустой список) | 200 | `application/json; charset=utf-8` | `[]` |
+| `GET /todos` (две задачи, одна выполнена) | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false}]` |
+| `GET /todos` (после запросов `/api-info`) | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false},{"id":3,"title":"Ещё дело","done":false}]` |
+| `GET /todos?filter=open` | 200 | `application/json; charset=utf-8` | `[{"id":2,"title":"Позвонить врачу","done":false},{"id":3,"title":"Ещё дело","done":false}]` |
+| `GET /todos?filter=done` | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true}]` |
+
+Список до и после запросов `/api-info` совпадает по статусу, заголовку и телу;
+следующая созданная задача после запросов `/api-info` получила `id: 3`.
