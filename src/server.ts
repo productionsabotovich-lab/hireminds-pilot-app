@@ -2,6 +2,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
 
+const API_VERSION = { version: 1 };
+
 let state: TodoList = emptyList();
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -21,6 +23,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
   const complete = url.pathname.match(/^\/todos\/(\d+)\/complete$/);
   void (async () => {
     try {
+      if (req.method === 'GET' && url.pathname === '/api-version') {
+        return send(res, 200, API_VERSION);
+      }
       if (req.method === 'GET' && url.pathname === '/todos') {
         const filter = url.searchParams.get('filter');
         const allowed = filter === 'open' || filter === 'done' ? filter : 'all';

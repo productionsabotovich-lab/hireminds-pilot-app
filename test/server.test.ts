@@ -41,6 +41,87 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /api-version', () => {
+    async function version(path = '/api-version') {
+      const res = await get(path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toMatch(/^application\/json(?:;|$)/);
+      const body = await res.json();
+      expect(body).toEqual({ version: 1 });
+      expect(Object.keys(body)).toEqual(['version']);
+      expect(typeof body.version).toBe('number');
+      return body;
+    }
+
+    it('returns the constant version for empty, populated and mixed lists', async () => {
+      const empty = await version();
+      await addTodo('a');
+      await addTodo('b');
+      expect(await version()).toEqual(empty);
+      await post('/todos/1/complete');
+      expect(await version()).toEqual(empty);
+      expect(await version()).toEqual(empty);
+    });
+
+    it('returns the same numeric version for ?client=web without changing todos', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+      const before = await (await get('/todos')).json();
+      expect(await version('/api-version?client=web')).toEqual(await version());
+      expect(await (await get('/todos')).json()).toEqual(before);
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it.each(['?filter=open', '?client=', '?client=web&client=mobile', '?unknown=value'])(
+      'ignores query parameters %s and preserves todos and the next id', async (query) => {
+        await addTodo('a');
+        const before = await (await get('/todos')).json();
+        await version(`/api-version${query}`);
+        expect(await (await get('/todos')).json()).toEqual(before);
+        const created = await post('/todos', { title: 'b' });
+        expect(created.status).toBe(201);
+        expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+      },
+    );
+
+    it('preserves todos, filters, stats and the next id after repeated requests', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      const todos = [
+        { id: 1, title: 'a', done: true },
+        { id: 2, title: 'b', done: false },
+      ];
+      const before = await (await get('/todos')).json();
+      await version();
+      await version();
+      for (const [query, expected] of [
+        ['', todos], ['?filter=all', todos], ['?filter=unknown', todos],
+        ['?filter=open', [todos[1]]], ['?filter=done', [todos[0]]],
+      ] as const) {
+        const res = await get(`/todos${query}`);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual(expected);
+      }
+      expect(await (await get('/todos')).json()).toEqual(before);
+      const stats = await get('/todos/stats');
+      expect(stats.status).toBe(200);
+      expect(await stats.json()).toEqual({ total: 2, open: 1, done: 1 });
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it('keeps the existing 404 for other methods and unknown paths', async () => {
+      for (const res of [await post('/api-version'), await get('/api-version/'), await get('/?client=web')]) {
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: 'not found' });
+      }
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
