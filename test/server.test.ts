@@ -107,6 +107,52 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /acceptance-info', () => {
+    it('returns the acceptance marker', async () => {
+      const res = await get('/acceptance-info');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"service":"hireminds-pilot-app","acceptance":true}');
+    });
+
+    it('returns the same body for every request regardless of the todo list', async () => {
+      const empty = await (await get('/acceptance-info')).json();
+      expect(empty).toEqual({ service: 'hireminds-pilot-app', acceptance: true });
+      expect(typeof (empty as { service: unknown }).service).toBe('string');
+      expect(typeof (empty as { acceptance: unknown }).acceptance).toBe('boolean');
+
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      const first = await (await get('/acceptance-info')).text();
+      const second = await (await get('/acceptance-info')).text();
+      const after = await (await get('/todos')).text();
+
+      expect(first).toBe('{"service":"hireminds-pilot-app","acceptance":true}');
+      expect(second).toBe(first);
+      expect(after).toBe(before);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/acceptance-info')).text();
+      const filtered = await (await get('/acceptance-info?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"service":"hireminds-pilot-app","acceptance":true}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/acceptance-info');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailingSlash = await get('/acceptance-info/');
+      expect(trailingSlash.status).toBe(404);
+      expect(await trailingSlash.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

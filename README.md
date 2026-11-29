@@ -26,6 +26,15 @@ npm run check                # проверить типы
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
+| `GET /acceptance-info` | Признак приёмки сервиса: `service`, `acceptance` |
+
+Ответ `GET /acceptance-info` постоянен и не зависит от списка дел: `service` — имя сервиса,
+`acceptance` — логический признак приёмки.
+
+```
+$ curl -s http://127.0.0.1:3000/acceptance-info
+{"service":"hireminds-pilot-app","acceptance":true}
+```
 
 Сводка `GET /todos/stats` считается по всему списку, query-параметры (в том числе `filter`)
 игнорируются, запрос ничего не меняет. Пример ответа для списка из трёх дел, одно из которых выполнено:
