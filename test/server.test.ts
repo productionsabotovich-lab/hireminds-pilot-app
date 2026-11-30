@@ -107,6 +107,76 @@ describe('server routes', () => {
     });
   });
 
+
+  describe('GET /todo-label', () => {
+    it.each([
+      ['?label=work', 'work'],
+      ['?label=%20work%20', 'work'],
+      ['?label=work&filter=open', 'work'],
+      ['?label=a&label=b', 'a'],
+      ['?label=Work%20label', 'Work label'],
+    ])('returns the label for %s', async (query, label) => {
+      const res = await get('/todo-label' + query);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      expect(text).toBe(JSON.stringify({ label }));
+      expect(JSON.parse(text)).toEqual({ label });
+    });
+
+    async function expectRequiredLabel(path: string): Promise<void> {
+      const res = await get(path);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      expect(text).toBe('{"error":"label is required"}');
+      expect(Object.keys(JSON.parse(text))).toEqual(['error']);
+    }
+
+    it('O1: rejects a missing label', async () => {
+      await expectRequiredLabel('/todo-label');
+    });
+
+    it('O2: rejects an empty label', async () => {
+      await expectRequiredLabel('/todo-label?label=');
+    });
+
+    it('O3: rejects a whitespace-only label', async () => {
+      await expectRequiredLabel('/todo-label?label=%20%20');
+    });
+
+    it('uses the first label even when it is empty', async () => {
+      await expectRequiredLabel('/todo-label?label=&label=work');
+    });
+
+    it('keeps the existing 404 for POST and a trailing slash', async () => {
+      for (const res of [await post('/todo-label'), await get('/todo-label/?label=work')]) {
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+
+    it('preserves todos, filters, stats and the next id after success and errors', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      const paths = ['/todos', '/todos?filter=all', '/todos?filter=open', '/todos?filter=done', '/todos/stats'];
+      const before = await Promise.all(paths.map(async (path) => (await get(path)).text()));
+      for (const path of ['/todo-label?label=work', '/todo-label', '/todo-label?label=', '/todo-label?label=%20%20']) {
+        await (await get(path)).text();
+        for (const [index, route] of paths.entries()) {
+          const res = await get(route);
+          expect(res.status).toBe(200);
+          expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+          expect(await res.text()).toBe(before[index]);
+        }
+      }
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

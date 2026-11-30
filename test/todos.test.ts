@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, emptyList, listTodos, resolveLabel, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -93,5 +93,26 @@ describe('todoStats', () => {
   it('is deterministic', () => {
     const list = listWithOneDone();
     expect(todoStats(list)).toEqual(todoStats(list));
+  });
+});
+
+describe('resolveLabel', () => {
+  it('returns a nonempty label', () => {
+    expect(resolveLabel('work')).toBe('work');
+  });
+
+  it('trims edges and preserves inner spaces and case', () => {
+    expect(resolveLabel(' Work label ')).toBe('Work label');
+  });
+
+  it.each([null, '', '   '])('rejects invalid label %j with the same error', (raw) => {
+    expect(() => resolveLabel(raw)).toThrow(new Error('label is required'));
+  });
+
+  it('is deterministic and preserves the input', () => {
+    const raw = ' work ';
+    expect(resolveLabel(raw)).toBe('work');
+    expect(resolveLabel(raw)).toBe('work');
+    expect(raw).toBe(' work ');
   });
 });

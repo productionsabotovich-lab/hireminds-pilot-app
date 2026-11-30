@@ -37,3 +37,9 @@ export function todoStats(list: TodoList): TodoStats {
   const total = list.items.length;
   return { total, open: total - done, done };
 }
+
+export function resolveLabel(raw: string | null): string {
+  const label = raw?.trim() ?? '';
+  if (label.length === 0) throw new Error('label is required');
+  return label;
+}
