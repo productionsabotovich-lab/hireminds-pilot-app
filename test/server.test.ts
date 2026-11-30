@@ -41,11 +41,76 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  function expectJsonHeaders(res: Response, cacheControl: string | null = null): void {
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe(cacheControl);
+  }
+
+  describe('GET /service-metadata', () => {
+    async function metadata(path = '/service-metadata'): Promise<string> {
+      const res = await get(path);
+      expect(res.status).toBe(200);
+      expectJsonHeaders(res, 'no-store');
+      const body = await res.text();
+      expect(JSON.parse(body)).toEqual({ service: 'todo-api', stage: 'pilot' });
+      return body;
+    }
+
+    it('returns constant metadata without changing empty, populated or mixed lists and next id', async () => {
+      const empty = await get('/todos');
+      expect(empty.status).toBe(200);
+      expectJsonHeaders(empty);
+      expect(await empty.text()).toBe('[]');
+      const baseline = await metadata();
+      const first = await post('/todos', { title: 'a' });
+      expect(first.status).toBe(201);
+      expect(await first.json()).toEqual({ id: 1, title: 'a', done: false });
+      expect(await metadata()).toBe(baseline);
+      await addTodo('b');
+      await post('/todos/1/complete');
+      const before = await (await get('/todos')).text();
+      expect(await metadata()).toBe(baseline);
+      expect(await metadata()).toBe(baseline);
+      expect(await metadata('/service-metadata?filter=open&client=')).toBe(baseline);
+      const after = await get('/todos');
+      expect(after.status).toBe(200);
+      expectJsonHeaders(after);
+      expect(await after.text()).toBe(before);
+      const next = await post('/todos', { title: 'c' });
+      expect(next.status).toBe(201);
+      expect(await next.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it.each(['?filter=open', '?client=unknown', '?client=', '?filter=done&client=unknown'])(
+      'ignores query parameters %s', async (query) => {
+        const baseline = await metadata();
+        expect(await metadata('/service-metadata' + query)).toBe(baseline);
+      },
+    );
+
+    it.each(['POST', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'])(
+      'keeps the existing 404 for %s', async (method) => {
+        const res = await fetch(baseUrl + '/service-metadata', { method });
+        expect(res.status).toBe(404);
+        expectJsonHeaders(res);
+        expect(await res.text()).toBe(method === 'HEAD' ? '' : '{"error":"not found"}');
+      },
+    );
+
+    it('keeps the existing 404 for a trailing slash', async () => {
+      const res = await get('/service-metadata/');
+      expect(res.status).toBe(404);
+      expectJsonHeaders(res);
+      expect(await res.json()).toEqual({ error: 'not found' });
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expectJsonHeaders(res);
       expect(await res.text()).toBe('{"total":0,"open":0,"done":0}');
     });
 
@@ -120,22 +185,37 @@ describe('server routes', () => {
         { id: 2, title: 'b', done: false },
       ]);
 
+      expectJsonHeaders(all);
+      for (const filter of ['all', 'unknown']) {
+        const res = await get('/todos?filter=' + filter);
+        expect(res.status).toBe(200);
+        expectJsonHeaders(res);
+        expect(await res.json()).toEqual([
+          { id: 1, title: 'a', done: true },
+          { id: 2, title: 'b', done: false },
+        ]);
+      }
+
       const open = await get('/todos?filter=open');
+      expectJsonHeaders(open);
       expect(open.status).toBe(200);
       expect(await open.json()).toEqual([{ id: 2, title: 'b', done: false }]);
 
       const done = await get('/todos?filter=done');
+      expectJsonHeaders(done);
       expect(done.status).toBe(200);
       expect(await done.json()).toEqual([{ id: 1, title: 'a', done: true }]);
     });
 
     it('adds a todo and completes it', async () => {
       const created = await post('/todos', { title: 'a' });
+      expectJsonHeaders(created);
       expect(created.status).toBe(201);
       expect(await created.json()).toEqual({ id: 1, title: 'a', done: false });
 
       const completed = await post('/todos/1/complete');
       expect(completed.status).toBe(200);
+      expectJsonHeaders(completed);
       expect(await completed.json()).toEqual({ ok: true });
     });
 
