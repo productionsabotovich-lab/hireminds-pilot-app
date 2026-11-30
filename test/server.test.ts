@@ -107,6 +107,47 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /service-probe', () => {
+    it('returns the ready status as JSON', async () => {
+      const res = await get('/service-probe');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"status":"ready"}');
+    });
+
+    it('answers the same and does not change the todos', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      const first = await (await get('/service-probe')).text();
+      const second = await (await get('/service-probe')).text();
+      const after = await (await get('/todos')).text();
+
+      expect(first).toBe('{"status":"ready"}');
+      expect(second).toBe(first);
+      expect(after).toBe(before);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/service-probe')).text();
+      const filtered = await (await get('/service-probe?filter=open')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"status":"ready"}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/service-probe');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailing = await get('/service-probe/');
+      expect(trailing.status).toBe(404);
+      expect(await trailing.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

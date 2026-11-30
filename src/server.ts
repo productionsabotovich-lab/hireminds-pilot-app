@@ -1,4 +1,5 @@
 // HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// Плюс сигнал готовности приложения: GET /service-probe.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
 
@@ -28,6 +29,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       }
       if (req.method === 'GET' && url.pathname === '/todos/stats') {
         return send(res, 200, todoStats(state));
+      }
+      if (req.method === 'GET' && url.pathname === '/service-probe') {
+        return send(res, 200, { status: 'ready' });
       }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);
