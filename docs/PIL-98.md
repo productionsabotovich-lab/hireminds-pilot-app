@@ -1,6 +1,7 @@
 # PIL-98 — GET /service-capabilities
 
-Редакция 1. Статус: подготовлена к утверждению объёма. Реализация не начата.
+Редакция 1. Статус: объём утверждён 2026-11-30; реализация выполнена в этой же ветке
+(`src/server.ts`, `test/server.test.ts`, этот документ).
 
 ## Цель и основания
 
@@ -84,13 +85,74 @@ HTTP-сервером, изоляцией модулей и завершение
    `GET /service-capabilities` и `GET /todos` либо ссылку на конкретный вывод теста,
    содержащий эти сведения. Одна отметка об успешном запуске тестов недостаточна.
 
+## Выполненная реализация
+
+- `src/server.ts`: константа модуля
+  `serviceCapabilities = { service: 'todo-api', capabilities: ['todos'] }` и ветка
+  `GET /service-capabilities` в существующей цепочке `if` обработчика `handle`,
+  рядом с другими GET-маршрутами и до ветки 404. Ответ пишется существующим
+  хелпером `send`, поэтому заголовок остаётся `application/json; charset=utf-8`.
+  Ветка не обращается к `state`, `items`, `nextId` и не вызывает функции списка
+  из `src/todos.ts`: ответ статичен по построению, а не по проверке. Комментарий
+  со списком маршрутов в начале файла дополнен.
+- `test/server.test.ts`: группа `GET /service-capabilities` (7 кейсов) —
+  статус, полный Content-Type и точное тело на пустом списке; ровно два ключа
+  `service` и `capabilities`; постоянство ответа на смешанном списке и при повторном
+  запросе; неизменность списка и сохранение последовательности ID; игнорирование
+  query-параметров (`filter=open`, `client=unknown`); прежний 404
+  `{"error":"not found"}` для `POST /service-capabilities` и `GET /service-capabilities/`.
+  В группе `existing routes` добавлены 3 кейса на сохранение прежнего контракта
+  `GET /todos`: пустой список `[]` с прежним заголовком, неизвестный фильтр и
+  совпадение тела до и после запроса возможностей.
+
+## Наблюдённые результаты проверок
+
+Локально, ветка `hm/PIL-98-s1-n1-1-n3-get-service-capabilities-d10`:
+
+- `npm run check` — успешно, без ошибок типов.
+- `npm test` — `Test Files 2 passed (2)`, `Tests 31 passed (31)`
+  (в `test/server.test.ts` 19 кейсов: 9 прежних + 10 новых; в `test/todos.test.ts` 12 кейсов).
+- `npm run build` — успешно; ручной HTTP-прогон собранного сервера
+  (`node dist/server.js`, запросы через `fetch`) дал следующие наблюдённые значения.
+
+`GET /service-capabilities`:
+
+| Запрос | Статус | Content-Type | Тело |
+| --- | --- | --- | --- |
+| `GET /service-capabilities` (пустой список) | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","capabilities":["todos"]}` |
+| `GET /service-capabilities` (смешанный список) | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","capabilities":["todos"]}` |
+| `GET /service-capabilities` (повторный запрос) | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","capabilities":["todos"]}` |
+| `GET /service-capabilities?filter=open` | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","capabilities":["todos"]}` |
+| `GET /service-capabilities?client=unknown` | 200 | `application/json; charset=utf-8` | `{"service":"todo-api","capabilities":["todos"]}` |
+| `GET /service-capabilities/` | 404 | `application/json; charset=utf-8` | `{"error":"not found"}` |
+| `POST /service-capabilities` | 404 | `application/json; charset=utf-8` | `{"error":"not found"}` |
+
+`GET /todos` (прежний контракт сохранён):
+
+| Запрос | Статус | Content-Type | Тело |
+| --- | --- | --- | --- |
+| `GET /todos` (пустой список) | 200 | `application/json; charset=utf-8` | `[]` |
+| `GET /todos` (две задачи, одна выполнена) | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false}]` |
+| `GET /todos` (после запросов `/service-capabilities`) | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false}]` |
+| `GET /todos?filter=open` | 200 | `application/json; charset=utf-8` | `[{"id":2,"title":"Позвонить врачу","done":false}]` |
+| `GET /todos?filter=done` | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true}]` |
+| `GET /todos?filter=unknown` | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false}]` |
+| `GET /todos` (после добавления задачи) | 200 | `application/json; charset=utf-8` | `[{"id":1,"title":"Купить хлеб","done":true},{"id":2,"title":"Позвонить врачу","done":false},{"id":3,"title":"Ещё дело","done":false}]` |
+
+Обе требуемые HTTP-проверки наблюдались фактически: `GET /service-capabilities` —
+200, `application/json; charset=utf-8`, `{"service":"todo-api","capabilities":["todos"]}`;
+`GET /todos` — прежний 200, `application/json; charset=utf-8`, массив объектов
+`{id,title,done}`. Список до и после запросов возможностей совпадает побайтово;
+следующая созданная задача после запросов возможностей получила `id: 3`, то есть
+идентификаторы не расходуются.
+
 ## Вопросы к PM
 
 Нерешённых продуктовых вопросов нет. Канонический URL PIL-98 — недостающий реквизит
-для будущего PR, не блокирующий утверждение этой редакции спецификации.
+для PR; он получен из трекера и включён в описание pull request.
 
 ## Граница фазы
 
-Текущая фаза подготавливает только спецификацию. Реализация, изменение тестов,
-выполнение приёмки и открытие PR относятся к следующим фазам после утверждения.
-Декомпозиция на задачи не выполняется; решение об объёме открывает платформа.
+Реализация и проверки выполнены в этой фазе: маршрут, HTTP-тесты и наблюдённые
+результаты. Открытие pull request и независимое ревью и QA выполняются ролью
+Developer. Декомпозиция на задачи не выполняется; решение об объёме открывает платформа.
