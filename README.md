@@ -23,6 +23,7 @@ npm run check                # проверить типы
 | Метод и путь | Что делает |
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
+| `GET /deployment-info` | Сведения о развёртывании: `{"service":"todo-api","stage":"pilot"}`; `Cache-Control: no-store` запрещает кэширование статуса пилотной среды |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |

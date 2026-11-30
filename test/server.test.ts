@@ -41,6 +41,77 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /deployment-info', () => {
+    async function deployment(path = '/deployment-info'): Promise<string> {
+      const res = await get(path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const body = await res.text();
+      expect(JSON.parse(body)).toEqual({ service: 'todo-api', stage: 'pilot' });
+      return body;
+    }
+
+    async function todos(path = '/todos'): Promise<unknown> {
+      const res = await get(path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBeNull();
+      return res.json();
+    }
+
+    it('keeps details constant and preserves todos and the next id', async () => {
+      expect(await todos()).toEqual([]);
+      const empty = await deployment();
+      expect(await todos()).toEqual([]);
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+      const before = await (await get('/todos')).text();
+      expect(await deployment()).toBe(empty);
+      expect(await deployment()).toBe(empty);
+      expect(await (await get('/todos')).text()).toBe(before);
+      const all = [{ id: 1, title: 'a', done: true }, { id: 2, title: 'b', done: false }];
+      expect(await todos()).toEqual(all);
+      expect(await todos('/todos?filter=all')).toEqual(all);
+      expect(await todos('/todos?filter=unknown')).toEqual(all);
+      expect(await todos('/todos?filter=open')).toEqual([all[1]]);
+      expect(await todos('/todos?filter=done')).toEqual([all[0]]);
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+    });
+
+    it.each(['?filter=open', '?client=unknown'])('ignores query %s', async (query) => {
+      expect(await deployment('/deployment-info' + query)).toBe(await deployment());
+    });
+
+    it('preserves 404 for POST and a trailing slash', async () => {
+      for (const res of [await post('/deployment-info'), await get('/deployment-info/')]) {
+        expect(res.status).toBe(404);
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(res.headers.get('cache-control')).toBeNull();
+        expect(await res.json()).toEqual({ error: 'not found' });
+      }
+    });
+
+    it('preserves other route responses and headers', async () => {
+      const created = await post('/todos', { title: 'a' });
+      const completed = await post('/todos/1/complete');
+      const stats = await get('/todos/stats');
+      for (const res of [created, completed, stats]) {
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(res.headers.get('cache-control')).toBeNull();
+      }
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 1, title: 'a', done: false });
+      expect(completed.status).toBe(200);
+      expect(await completed.json()).toEqual({ ok: true });
+      expect(stats.status).toBe(200);
+      expect(await stats.json()).toEqual({ total: 1, open: 0, done: 1 });
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
