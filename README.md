@@ -24,6 +24,7 @@ npm run check                # проверить типы
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
+| `GET /todo-stats` | Счётчики дел: `open`, `done` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
 
@@ -33,6 +34,14 @@ npm run check                # проверить типы
 ```
 $ curl -s http://127.0.0.1:3000/todos/stats
 {"total":3,"open":2,"done":1}
+```
+
+`GET /todo-stats` отдаёт те же счётчики `open` и `done` без поля `total`, query-параметры
+игнорируются, запрос ничего не меняет. Пример ответа для того же списка:
+
+```
+$ curl -s http://127.0.0.1:3000/todo-stats
+{"open":2,"done":1}
 ```
 
 Состояние хранится в памяти процесса и теряется при перезапуске.
