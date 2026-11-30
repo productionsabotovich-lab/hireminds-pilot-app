@@ -107,6 +107,63 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /capability', () => {
+    it('reports the todos capability for an empty list', async () => {
+      const res = await get('/capability');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"todos":true}');
+    });
+
+    it('keeps the same response after todos change', async () => {
+      await addTodo('Купить хлеб');
+      await post('/todos/1/complete');
+
+      const res = await get('/capability');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"todos":true}');
+    });
+
+    it('does not change the todos', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      const first = await (await get('/capability')).text();
+      const second = await (await get('/capability')).text();
+      const after = await (await get('/todos')).text();
+
+      expect(after).toBe(before);
+      expect(second).toBe(first);
+      expect(first).toBe('{"todos":true}');
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/capability')).text();
+      const filtered = await (await get('/capability?filter=done')).text();
+      expect(filtered).toBe(plain);
+      expect(filtered).toBe('{"todos":true}');
+    });
+
+    it('keeps the existing 404 for non-GET methods', async () => {
+      const res = await post('/capability');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('keeps the existing 404 for paths other than /capability', async () => {
+      const trailingSlash = await get('/capability/');
+      expect(trailingSlash.status).toBe(404);
+      expect(await trailingSlash.text()).toBe('{"error":"not found"}');
+
+      const otherCase = await get('/Capability');
+      expect(otherCase.status).toBe(404);
+      expect(await otherCase.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

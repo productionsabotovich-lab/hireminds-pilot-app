@@ -24,6 +24,7 @@ npm run check                # проверить типы
 | --- | --- |
 | `GET /todos?filter=all\|open\|done` | Список дел |
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
+| `GET /capability` | Постоянный признак поддержки TODO: `{"todos":true}` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
 
@@ -33,6 +34,13 @@ npm run check                # проверить типы
 ```
 $ curl -s http://127.0.0.1:3000/todos/stats
 {"total":3,"open":2,"done":1}
+```
+
+`GET /capability` всегда отвечает одинаково и ничего не меняет в списке дел:
+
+```
+$ curl -s http://127.0.0.1:3000/capability
+{"todos":true}
 ```
 
 Состояние хранится в памяти процесса и теряется при перезапуске.
