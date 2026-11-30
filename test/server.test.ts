@@ -107,6 +107,86 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /service-readiness', () => {
+    it('returns a constant ready answer for an empty list', async () => {
+      const res = await get('/service-readiness');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const raw = await res.text();
+      expect(raw).toBe('{"ready":true}');
+      const body = JSON.parse(raw) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['ready']);
+      expect(body.ready).toBe(true);
+      expect(typeof body.ready).toBe('boolean');
+    });
+
+    it('returns the same answer for a mixed list and on repeated calls', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+      await post('/todos/1/complete');
+
+      const empty = await (await get('/service-readiness')).text();
+      expect(empty).toBe('{"ready":true}');
+
+      const first = await get('/service-readiness');
+      const firstBody = await first.text();
+      const second = await get('/service-readiness');
+      const secondBody = await second.text();
+
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(first.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(second.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(firstBody).toBe(empty);
+      expect(secondBody).toBe(empty);
+    });
+
+    it('does not change the todos or consume identifiers', async () => {
+      await addTodo('a');
+
+      const before = await (await get('/todos')).text();
+      await get('/service-readiness');
+      const after = await (await get('/todos')).text();
+
+      expect(after).toBe(before);
+
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/service-readiness')).text();
+      const probe = await (await get('/service-readiness?probe=1')).text();
+      const client = await (await get('/service-readiness?client=unknown')).text();
+
+      expect(plain).toBe('{"ready":true}');
+      expect(probe).toBe(plain);
+      expect(client).toBe(plain);
+    });
+
+    it('ignores a query parameter with an empty value', async () => {
+      const plain = await get('/service-readiness');
+      expect(plain.status).toBe(200);
+      const plainBody = await plain.text();
+
+      const empty = await get('/service-readiness?format=');
+      expect(empty.status).toBe(200);
+      expect(empty.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await empty.text()).toBe(plainBody);
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      const posted = await post('/service-readiness');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      const trailing = await get('/service-readiness/');
+      expect(trailing.status).toBe(404);
+      expect(await trailing.text()).toBe('{"error":"not found"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
