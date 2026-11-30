@@ -107,6 +107,17 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /r6-delivery-check', () => {
+    it('returns the controlled negative example for QA', async () => {
+      const res = await get('/r6-delivery-check');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      expect(JSON.parse(text).ready).toBe(false);
+      expect(text).toBe('{"ready":false}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
