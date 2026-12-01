@@ -41,6 +41,15 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /acceptance-status-b503-n11', () => {
+    it('returns the fixed acceptance status', async () => {
+      const res = await get('/acceptance-status-b503-n11');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"ok":true}');
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
