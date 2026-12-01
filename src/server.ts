@@ -39,6 +39,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
       }
+      if (req.method === 'GET' && url.pathname === '/acceptance-service-b503-n13') {
+        return send(res, 200, { service: 'ready' });
+      }
       return send(res, 404, { error: 'not found' });
     } catch (error) {
       return send(res, 400, { error: error instanceof Error ? error.message : String(error) });

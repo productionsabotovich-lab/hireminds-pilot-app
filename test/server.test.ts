@@ -107,6 +107,15 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /acceptance-service-b503-n13', () => {
+    it('returns the ready service payload', async () => {
+      const res = await get('/acceptance-service-b503-n13');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"service":"ready"}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
