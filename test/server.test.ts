@@ -114,11 +114,11 @@ describe('server routes', () => {
       expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
 
       const text = await res.text();
-      expect(text).toBe('{"ready":false}');
+      expect(text).toBe('{"ready":true}');
 
       const body = JSON.parse(text) as { ready: unknown };
       expect(Object.keys(body)).toEqual(['ready']);
-      expect(body.ready).toBe(false);
+      expect(body.ready).toBe(true);
     });
   });
 

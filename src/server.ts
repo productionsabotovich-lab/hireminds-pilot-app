@@ -5,7 +5,7 @@ import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList }
 let state: TodoList = emptyList();
 
 // Тестовый маршрут готовности поставки прогона R6: постоянный ответ, не зависящий от списка дел.
-const r6B503DeliveryCheck = { ready: false };
+const r6B503DeliveryCheck = { ready: true };
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
