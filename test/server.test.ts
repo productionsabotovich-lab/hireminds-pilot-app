@@ -107,6 +107,19 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /n6-ci-smoke-b503861', () => {
+    it('returns the constant readiness response', async () => {
+      const res = await get('/n6-ci-smoke-b503861');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      const body = JSON.parse(text);
+      expect(body.ok).toBe(true);
+      expect(Object.keys(body)).toEqual(['ok']);
+      expect(text).toBe('{"ok":true}');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
