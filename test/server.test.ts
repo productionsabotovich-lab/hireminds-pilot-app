@@ -107,6 +107,21 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /acceptance-review-rep-b503', () => {
+    it('returns the acceptance pin', async () => {
+      const res = await get('/acceptance-review-rep-b503');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+
+      const text = await res.text();
+      expect(text).toBe('{"pin":"ok"}');
+
+      const body = JSON.parse(text) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['pin']);
+      expect(body.pin).toBe('ok');
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

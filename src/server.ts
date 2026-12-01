@@ -4,6 +4,9 @@ import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList }
 
 let state: TodoList = emptyList();
 
+// Контрольный ответ приёмки HIR-440 (прогон «Серия 1 · N6», маркер b503).
+const acceptanceReviewRep = { pin: 'ok' };
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
@@ -38,6 +41,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/acceptance-review-rep-b503') {
+        return send(res, 200, acceptanceReviewRep);
       }
       return send(res, 404, { error: 'not found' });
     } catch (error) {
