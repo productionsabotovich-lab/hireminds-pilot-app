@@ -41,6 +41,19 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /n6-verified-head-bg', () => {
+    it('returns the constant ready signal', async () => {
+      const res = await get('/n6-verified-head-bg');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      const body = JSON.parse(text);
+      expect(Object.keys(body)).toEqual(['ready']);
+      expect(body.ready).toBe(true);
+      expect(text).toBe('{"ready":true}');
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
