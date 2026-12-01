@@ -107,6 +107,21 @@ describe('server routes', () => {
     });
   });
 
+  describe('GET /r6-b503-delivery-check', () => {
+    it('returns the fixed readiness payload', async () => {
+      const res = await get('/r6-b503-delivery-check');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+
+      const text = await res.text();
+      expect(text).toBe('{"ready":false}');
+
+      const body = JSON.parse(text) as { ready: unknown };
+      expect(Object.keys(body)).toEqual(['ready']);
+      expect(body.ready).toBe(false);
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');

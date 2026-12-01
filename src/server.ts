@@ -4,6 +4,9 @@ import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList }
 
 let state: TodoList = emptyList();
 
+// Тестовый маршрут готовности поставки прогона R6: постоянный ответ, не зависящий от списка дел.
+const r6B503DeliveryCheck = { ready: false };
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
@@ -28,6 +31,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       }
       if (req.method === 'GET' && url.pathname === '/todos/stats') {
         return send(res, 200, todoStats(state));
+      }
+      if (req.method === 'GET' && url.pathname === '/r6-b503-delivery-check') {
+        return send(res, 200, r6B503DeliveryCheck);
       }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);
