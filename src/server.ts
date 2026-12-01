@@ -30,7 +30,7 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
         return send(res, 200, todoStats(state));
       }
       if (req.method === 'GET' && url.pathname === '/r6-final-delivery-check') {
-        return send(res, 200, { ready: false });
+        return send(res, 200, { ready: true });
       }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);

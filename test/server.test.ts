@@ -42,13 +42,13 @@ describe('server routes', () => {
   }
 
   describe('GET /r6-final-delivery-check', () => {
-    it('returns the controlled negative example for the first QA pass', async () => {
+    it('returns the final readiness response after the QA return', async () => {
       const res = await get('/r6-final-delivery-check');
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
       const text = await res.text();
-      expect(JSON.parse(text).ready).toBe(false);
-      expect(text).toBe('{"ready":false}');
+      expect(JSON.parse(text).ready).toBe(true);
+      expect(text).toBe('{"ready":true}');
     });
   });
 
