@@ -29,6 +29,10 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'GET' && url.pathname === '/todos/stats') {
         return send(res, 200, todoStats(state));
       }
+      if (req.method === 'GET' && url.pathname === '/acceptance-ready-b5038612') {
+        const acceptanceReady = { ready: true };
+        return send(res, 200, acceptanceReady);
+      }
       if (req.method === 'POST' && url.pathname === '/todos') {
         const body = await readJson(req);
         const result = addTodo(state, String(body.title ?? ''));

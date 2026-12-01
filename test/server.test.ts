@@ -41,6 +41,18 @@ describe('server routes', () => {
     expect(res.status).toBe(201);
   }
 
+  describe('GET /acceptance-ready-b5038612', () => {
+    it('returns the constant readiness response', async () => {
+      const res = await get('/acceptance-ready-b5038612');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      const text = await res.text();
+      const body = JSON.parse(text) as { ready: unknown };
+      expect(body.ready).toBe(true);
+      expect(text).toBe('{"ready":true}');
+    });
+  });
+
   describe('GET /todos/stats', () => {
     it('returns zero counters for an empty list', async () => {
       const res = await get('/todos/stats');
