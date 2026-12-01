@@ -4,6 +4,10 @@ import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList }
 
 let state: TodoList = emptyList();
 
+// Контрольный маршрут приёмки прогона HIR-440 «Серия 1 · N6». Ответ постоянный
+// и не зависит от состояния списка дел.
+const acceptanceReviewPin = { pin: 'ok' };
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
@@ -38,6 +42,9 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/acceptance-review-pin-b503') {
+        return send(res, 200, acceptanceReviewPin);
       }
       return send(res, 404, { error: 'not found' });
     } catch (error) {
