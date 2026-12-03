@@ -215,6 +215,94 @@ describe('server routes', () => {
       expect(res.status).toBe(404);
       expect(await res.text()).toBe('{"error":"not found"}');
     });
+
+    it('saves the new title when expectedTitle matches the current one', async () => {
+      await addTodo('Купить хлеб');
+
+      const res = await patch('/todos/1', { title: '  Новый заголовок  ', expectedTitle: 'Купить хлеб' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ id: 1, title: 'Новый заголовок', done: false });
+
+      const list = await get('/todos');
+      expect(await list.json()).toEqual([{ id: 1, title: 'Новый заголовок', done: false }]);
+    });
+
+    it('keeps the previous behaviour when expectedTitle is omitted', async () => {
+      await addTodo('Купить хлеб');
+
+      const res = await patch('/todos/1', { title: 'Новый заголовок' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ id: 1, title: 'Новый заголовок', done: false });
+    });
+
+    it('returns 409 with the current title when the todo was renamed after the client saw it', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+
+      const res = await patch('/todos/1', { title: 'Новый заголовок', expectedTitle: 'Другое дело' });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'title conflict', currentTitle: 'Купить хлеб' });
+
+      const list = await get('/todos');
+      expect(await list.json()).toEqual([
+        { id: 1, title: 'Купить хлеб', done: false },
+        { id: 2, title: 'Позвонить врачу', done: false },
+      ]);
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 2, open: 2, done: 0 });
+    });
+
+    it('rejects the second of two renames made from the same original title', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+
+      const first = await patch('/todos/1', { title: 'Первый вариант', expectedTitle: 'Купить хлеб' });
+      expect(first.status).toBe(200);
+      expect(await first.json()).toEqual({ id: 1, title: 'Первый вариант', done: false });
+
+      const second = await patch('/todos/1', { title: 'Второй вариант', expectedTitle: 'Купить хлеб' });
+      expect(second.status).toBe(409);
+      expect(await second.json()).toEqual({ error: 'title conflict', currentTitle: 'Первый вариант' });
+
+      const list = await get('/todos');
+      expect(await list.json()).toEqual([
+        { id: 1, title: 'Первый вариант', done: false },
+        { id: 2, title: 'Позвонить врачу', done: false },
+      ]);
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 2, open: 2, done: 0 });
+    });
+
+    it('returns 404 for an unknown id even with expectedTitle', async () => {
+      const res = await patch('/todos/999', { title: 'заголовок', expectedTitle: 'Купить хлеб' });
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('rejects a non-string expectedTitle and keeps the state', async () => {
+      await addTodo('Купить хлеб');
+      const before = await (await get('/todos')).text();
+
+      for (const body of [
+        { title: 'Новый заголовок', expectedTitle: 42 },
+        { title: 'Новый заголовок', expectedTitle: null },
+        { title: 'Новый заголовок', expectedTitle: { x: 1 } },
+      ]) {
+        const res = await patch('/todos/1', body);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe('{"error":"expectedTitle is invalid"}');
+      }
+
+      expect(await (await get('/todos')).text()).toBe(before);
+    });
+
+    it('reports an invalid title before a conflict', async () => {
+      await addTodo('Купить хлеб');
+
+      const res = await patch('/todos/1', { title: '   ', expectedTitle: 'Другое дело' });
+      expect(res.status).toBe(400);
+      expect(await res.text()).toBe('{"error":"title is empty"}');
+    });
   });
 
   describe('POST /todos/:id/reopen', () => {

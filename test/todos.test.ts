@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, reopenTodo, renameTodo, todoStats } from '../src/todos.js';
+import {
+  addTodo,
+  completeTodo,
+  emptyList,
+  listTodos,
+  reopenTodo,
+  renameTodo,
+  todoStats,
+  TodoConflictError,
+} from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -76,6 +85,50 @@ describe('renameTodo', () => {
   it('is deterministic', () => {
     const list = listWithTwo();
     expect(renameTodo(list, 1, 'заголовок')).toEqual(renameTodo(list, 1, 'заголовок'));
+  });
+
+  it('renames a todo when expectedTitle matches the current title', () => {
+    const { list, todo } = renameTodo(listWithTwo(), 1, 'новый заголовок', 'a');
+    expect(todo).toEqual({ id: 1, title: 'новый заголовок', done: false });
+    expect(list.items[0]).toEqual({ id: 1, title: 'новый заголовок', done: false });
+    expect(list.items[1]).toEqual({ id: 2, title: 'b', done: false });
+    expect(list.nextId).toBe(3);
+  });
+
+  it('ignores spaces around expectedTitle', () => {
+    const { todo } = renameTodo(listWithTwo(), 1, 'новый заголовок', '  a  ');
+    expect(todo).toEqual({ id: 1, title: 'новый заголовок', done: false });
+  });
+
+  it('reports a conflict when the todo was renamed after the client saw it', () => {
+    const first = renameTodo(listWithTwo(), 1, 'первый вариант', 'a');
+
+    let caught: unknown;
+    try {
+      renameTodo(first.list, 1, 'второй вариант', 'a');
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(TodoConflictError);
+    expect((caught as TodoConflictError).currentTitle).toBe('первый вариант');
+  });
+
+  it('does not change the list on a conflict', () => {
+    const first = renameTodo(listWithTwo(), 1, 'первый вариант', 'a');
+    const items = first.list.items;
+
+    expect(() => renameTodo(first.list, 1, 'второй вариант', 'a')).toThrow(TodoConflictError);
+
+    expect(first.list.items).toBe(items);
+    expect(first.list.items[0]).toEqual({ id: 1, title: 'первый вариант', done: false });
+    expect(first.list.nextId).toBe(3);
+  });
+
+  it('renames without a conflict when expectedTitle is omitted', () => {
+    const first = renameTodo(listWithTwo(), 1, 'первый вариант', 'a');
+    const { todo } = renameTodo(first.list, 1, 'второй вариант');
+    expect(todo).toEqual({ id: 1, title: 'второй вариант', done: false });
   });
 });
 

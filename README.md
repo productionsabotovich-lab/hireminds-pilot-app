@@ -26,7 +26,7 @@ npm run check                # проверить типы
 | `GET /todos/stats` | Сводка по делам: `total`, `open`, `done` |
 | `POST /todos` `{ "title": "..." }` | Добавить дело |
 | `POST /todos/:id/complete` | Отметить выполненным |
-| `PATCH /todos/:id` `{ "title": "..." }` | Переименовать дело (ID, статус и место в списке сохраняются) |
+| `PATCH /todos/:id` `{ "title": "...", "expectedTitle": "..." }` | Переименовать дело (ID, статус и место в списке сохраняются); `expectedTitle` — необязательный заголовок, который клиент видел перед правкой |
 | `POST /todos/:id/reopen` | Снять отметку о выполнении (снова открыть дело) |
 
 Сводка `GET /todos/stats` считается по всему списку, query-параметры (в том числе `filter`)
@@ -45,20 +45,35 @@ $ curl -s -X PATCH http://127.0.0.1:3000/todos/1 -H 'content-type: application/j
 {"id":1,"title":"Новый заголовок","done":true}
 ```
 
+Защита от перезаписи: если вместе с `title` передать `expectedTitle` — заголовок, который
+клиент видел перед правкой, — переименование применится только если заголовок ещё тот же.
+Если дело переименовали раньше, приходит HTTP 409 с текущим заголовком, и дело в списке
+остаётся с ним. Без `expectedTitle` переименование безусловное, как раньше.
+
+```
+$ curl -s -X PATCH http://127.0.0.1:3000/todos/1 -H 'content-type: application/json' -d '{"title":"Купить хлеб","expectedTitle":"Новый заголовок"}'
+{"id":1,"title":"Купить хлеб","done":true}
+$ curl -s -X PATCH http://127.0.0.1:3000/todos/1 -H 'content-type: application/json' -d '{"title":"Купить молоко","expectedTitle":"Новый заголовок"}'
+{"error":"title conflict","currentTitle":"Купить хлеб"}
+```
+
 Повторное открытие снимает отметку о выполнении и возвращает дело (HTTP 200). Повторный вызов
 для уже открытого дела даёт тот же ответ:
 
 ```
 $ curl -s -X POST http://127.0.0.1:3000/todos/1/reopen
-{"id":1,"title":"Новый заголовок","done":false}
+{"id":1,"title":"Купить хлеб","done":false}
 ```
 
 Ошибки: пустой, отсутствующий или нестроковый заголовок дают HTTP 400, неизвестный числовой id —
-HTTP 404; состояние списка при ошибках не меняется.
+HTTP 404, нестроковый `expectedTitle` — HTTP 400, расхождение `expectedTitle` с текущим
+заголовком — HTTP 409; состояние списка при ошибках не меняется.
 
 ```
 $ curl -s -X PATCH http://127.0.0.1:3000/todos/1 -H 'content-type: application/json' -d '{"title":"   "}'
 {"error":"title is empty"}
+$ curl -s -X PATCH http://127.0.0.1:3000/todos/1 -H 'content-type: application/json' -d '{"title":"Заголовок","expectedTitle":42}'
+{"error":"expectedTitle is invalid"}
 $ curl -s -X PATCH http://127.0.0.1:3000/todos/999 -H 'content-type: application/json' -d '{"title":"Заголовок"}'
 {"error":"not found"}
 $ curl -s -X POST http://127.0.0.1:3000/todos/999/reopen

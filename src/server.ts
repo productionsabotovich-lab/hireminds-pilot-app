@@ -9,6 +9,7 @@ import {
   reopenTodo,
   renameTodo,
   todoStats,
+  TodoConflictError,
   type TodoList,
 } from './todos.js';
 
@@ -55,20 +56,33 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
       }
-      // Переименование: ответ определяется сначала существованием дела (404), потом заголовком (400).
+      // Переименование: ответ определяется сначала существованием дела (404), потом заголовком (400),
+      // потом конфликтом по ожидаемому заголовку (409).
       if (req.method === 'PATCH' && rename) {
         const id = Number(rename[1]);
         const text = await readText(req);
         if (!state.items.some((t) => t.id === id)) return send(res, 404, { error: 'not found' });
         const parsed: unknown = text.length === 0 ? {} : JSON.parse(text);
-        const title =
+        const body =
           typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-            ? (parsed as Record<string, unknown>).title
-            : undefined;
-        if (typeof title !== 'string') return send(res, 400, { error: 'title is empty' });
-        const result = renameTodo(state, id, title);
-        state = result.list;
-        return send(res, 200, result.todo);
+            ? (parsed as Record<string, unknown>)
+            : {};
+        if (typeof body.title !== 'string') return send(res, 400, { error: 'title is empty' });
+        const expectedTitle = body.expectedTitle;
+        if (expectedTitle !== undefined && typeof expectedTitle !== 'string') {
+          return send(res, 400, { error: 'expectedTitle is invalid' });
+        }
+        try {
+          const result = renameTodo(state, id, body.title, expectedTitle);
+          state = result.list;
+          return send(res, 200, result.todo);
+        } catch (error) {
+          // Дело переименовали после того, как клиент увидел заголовок: отдаём текущий заголовок.
+          if (error instanceof TodoConflictError) {
+            return send(res, 409, { error: 'title conflict', currentTitle: error.currentTitle });
+          }
+          throw error;
+        }
       }
       // Повторное открытие: тело запроса не разбирается и игнорируется.
       if (req.method === 'POST' && reopen) {

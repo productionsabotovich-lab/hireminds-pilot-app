@@ -6,6 +6,18 @@ export type TodoList = { nextId: number; items: Todo[] };
 
 export type TodoStats = { total: number; open: number; done: number };
 
+// Конфликт переименования: дело уже переименовали после того, как клиент увидел заголовок.
+// В ошибке — текущий заголовок дела, чтобы клиент мог показать его пользователю.
+export class TodoConflictError extends Error {
+  readonly currentTitle: string;
+
+  constructor(currentTitle: string) {
+    super('title conflict');
+    this.name = 'TodoConflictError';
+    this.currentTitle = currentTitle;
+  }
+}
+
 export function emptyList(): TodoList {
   return { nextId: 1, items: [] };
 }
@@ -23,12 +35,24 @@ export function completeTodo(list: TodoList, id: number): TodoList {
 }
 
 // Переименование дела: меняется только заголовок, ID, статус и место в списке прежние.
-export function renameTodo(list: TodoList, id: number, title: string): { list: TodoList; todo: Todo } {
+// expectedTitle — заголовок, который клиент видел перед правкой. Если он не совпадает с текущим,
+// дело переименовали раньше: бросается TodoConflictError с текущим заголовком, список не меняется.
+// Без expectedTitle переименование безусловное — прежнее поведение.
+export function renameTodo(
+  list: TodoList,
+  id: number,
+  title: string,
+  expectedTitle?: string,
+): { list: TodoList; todo: Todo } {
   const index = list.items.findIndex((t) => t.id === id);
   if (index === -1) throw new Error(`todo ${id} not found`);
   const trimmed = title.trim();
   if (trimmed.length === 0) throw new Error('title is empty');
-  const todo: Todo = { ...list.items[index], title: trimmed };
+  const current = list.items[index];
+  if (expectedTitle !== undefined && expectedTitle.trim() !== current.title) {
+    throw new TodoConflictError(current.title);
+  }
+  const todo: Todo = { ...current, title: trimmed };
   const items = list.items.map((t, i) => (i === index ? todo : t));
   return { list: { ...list, items }, todo };
 }
