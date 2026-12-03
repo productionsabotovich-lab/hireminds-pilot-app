@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, emptyList, listTodos, reopenTodo, renameTodo, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -23,6 +23,106 @@ describe('todos', () => {
 
   it('fails to complete an unknown todo', () => {
     expect(() => completeTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+});
+
+describe('renameTodo', () => {
+  function listWithTwo(): ReturnType<typeof addTodo>['list'] {
+    let { list } = addTodo(emptyList(), 'a');
+    list = addTodo(list, 'b').list;
+    return list;
+  }
+
+  it('trims the title', () => {
+    const { todo } = renameTodo(listWithTwo(), 1, ' Купить хлеб ');
+    expect(todo.title).toBe('Купить хлеб');
+  });
+
+  it('keeps the id, the status and the position of the todo', () => {
+    const list = completeTodo(listWithTwo(), 1);
+    const { list: renamed, todo } = renameTodo(list, 1, 'новый заголовок');
+    expect(todo).toEqual({ id: 1, title: 'новый заголовок', done: true });
+    expect(renamed.items.map((t) => t.id)).toEqual([1, 2]);
+    expect(renamed.items[0]).toEqual({ id: 1, title: 'новый заголовок', done: true });
+    expect(renamed.items[1]).toBe(list.items[1]);
+    expect(renamed.nextId).toBe(list.nextId);
+  });
+
+  it('rejects an empty title', () => {
+    expect(() => renameTodo(listWithTwo(), 1, '')).toThrow('title is empty');
+    expect(() => renameTodo(listWithTwo(), 1, '   ')).toThrow('title is empty');
+  });
+
+  it('fails to rename an unknown todo', () => {
+    expect(() => renameTodo(listWithTwo(), 9, 'заголовок')).toThrow('todo 9 not found');
+  });
+
+  it('does not mutate the list', () => {
+    const list = listWithTwo();
+    const items = list.items;
+    const elements = [...list.items];
+    const nextId = list.nextId;
+
+    renameTodo(list, 1, 'новый заголовок');
+
+    expect(list.nextId).toBe(nextId);
+    expect(list.items).toBe(items);
+    expect(list.items).toHaveLength(elements.length);
+    expect(list.items.map((t) => t.id)).toEqual(elements.map((t) => t.id));
+    expect(list.items.every((t, i) => t === elements[i])).toBe(true);
+    expect(list.items.map((t) => ({ ...t }))).toEqual(elements.map((t) => ({ ...t })));
+  });
+
+  it('is deterministic', () => {
+    const list = listWithTwo();
+    expect(renameTodo(list, 1, 'заголовок')).toEqual(renameTodo(list, 1, 'заголовок'));
+  });
+});
+
+describe('reopenTodo', () => {
+  function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
+    let { list } = addTodo(emptyList(), 'a');
+    list = addTodo(list, 'b').list;
+    list = completeTodo(list, 1);
+    return list;
+  }
+
+  it('clears the done flag and keeps the id, the title and the position', () => {
+    const source = listWithOneDone();
+    const { list, todo } = reopenTodo(source, 1);
+    expect(todo).toEqual({ id: 1, title: 'a', done: false });
+    expect(list.items.map((t) => t.id)).toEqual([1, 2]);
+    expect(list.items[0]).toEqual({ id: 1, title: 'a', done: false });
+    expect(list.items[1]).toBe(source.items[1]);
+    expect(list.nextId).toBe(source.nextId);
+  });
+
+  it('is idempotent for an already open todo', () => {
+    const first = reopenTodo(listWithOneDone(), 1);
+    const second = reopenTodo(first.list, 1);
+    expect(second.todo).toEqual({ id: 1, title: 'a', done: false });
+    expect(second.list.items.map((t) => ({ ...t }))).toEqual(first.list.items.map((t) => ({ ...t })));
+    expect(second.list.items[0]).toBe(first.list.items[0]);
+  });
+
+  it('fails to reopen an unknown todo', () => {
+    expect(() => reopenTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+
+  it('does not mutate the list', () => {
+    const list = listWithOneDone();
+    const items = list.items;
+    const elements = [...list.items];
+    const nextId = list.nextId;
+
+    reopenTodo(list, 1);
+
+    expect(list.nextId).toBe(nextId);
+    expect(list.items).toBe(items);
+    expect(list.items).toHaveLength(elements.length);
+    expect(list.items.map((t) => t.id)).toEqual(elements.map((t) => t.id));
+    expect(list.items.every((t, i) => t === elements[i])).toBe(true);
+    expect(list.items.map((t) => ({ ...t }))).toEqual(elements.map((t) => ({ ...t })));
   });
 });
 

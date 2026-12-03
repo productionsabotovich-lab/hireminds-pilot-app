@@ -36,6 +36,14 @@ describe('server routes', () => {
     });
   }
 
+  async function patch(path: string, body?: unknown): Promise<Response> {
+    return fetch(`${baseUrl}${path}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
   async function addTodo(title: string): Promise<void> {
     const res = await post('/todos', { title });
     expect(res.status).toBe(201);
@@ -143,6 +151,195 @@ describe('server routes', () => {
       const res = await get('/todos/stats/');
       expect(res.status).toBe(404);
       expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
+  describe('PATCH /todos/:id', () => {
+    it('renames a todo and keeps its id and status', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const res = await patch('/todos/1', { title: 'новый заголовок' });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.json()).toEqual({ id: 1, title: 'новый заголовок', done: true });
+
+      const done = await get('/todos?filter=done');
+      expect(done.status).toBe(200);
+      expect(await done.json()).toEqual([{ id: 1, title: 'новый заголовок', done: true }]);
+    });
+
+    it('trims the title', async () => {
+      await addTodo('a');
+
+      const res = await patch('/todos/1', { title: '  Купить хлеб  ' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ id: 1, title: 'Купить хлеб', done: false });
+
+      const list = await get('/todos');
+      expect(await list.json()).toEqual([{ id: 1, title: 'Купить хлеб', done: false }]);
+    });
+
+    it('rejects an empty, missing or non-string title and keeps the state', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      const before = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      for (const body of [{ title: '' }, { title: '   ' }, {}, { title: 42 }, { title: null }, { title: { x: 1 } }]) {
+        const res = await patch('/todos/1', body);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe('{"error":"title is empty"}');
+      }
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+    });
+
+    it('returns 404 for an unknown id and keeps the state', async () => {
+      await addTodo('a');
+      const before = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const res = await patch('/todos/999', { title: 'заголовок' });
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+    });
+
+    it('returns 404 for a non-numeric id', async () => {
+      const res = await patch('/todos/abc', { title: 'заголовок' });
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
+  describe('POST /todos/:id/reopen', () => {
+    it('reopens a completed todo', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const res = await post('/todos/1/reopen');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.json()).toEqual({ id: 1, title: 'a', done: false });
+
+      const open = await get('/todos?filter=open');
+      expect(open.status).toBe(200);
+      expect(await open.json()).toEqual([
+        { id: 1, title: 'a', done: false },
+        { id: 2, title: 'b', done: false },
+      ]);
+
+      const done = await get('/todos?filter=done');
+      expect(await done.json()).toEqual([]);
+
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 2, open: 2, done: 0 });
+    });
+
+    it('is idempotent and ignores the request body', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const first = await post('/todos/1/reopen');
+      expect(first.status).toBe(200);
+      const firstBody = await first.text();
+      const listAfterFirst = await (await get('/todos')).text();
+
+      const second = await post('/todos/1/reopen', { title: 'ignored' });
+      expect(second.status).toBe(200);
+      expect(await second.text()).toBe(firstBody);
+      expect(await (await get('/todos')).text()).toBe(listAfterFirst);
+    });
+
+    it('keeps an already open todo open', async () => {
+      await addTodo('a');
+      const before = await (await get('/todos/stats')).text();
+
+      const res = await post('/todos/1/reopen');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ id: 1, title: 'a', done: false });
+      expect(await (await get('/todos/stats')).text()).toBe(before);
+    });
+
+    it('returns 404 for an unknown id and keeps the state', async () => {
+      await addTodo('a');
+      const before = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const res = await post('/todos/999/reopen');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+    });
+
+    it('returns 404 for a non-numeric id', async () => {
+      const res = await post('/todos/abc/reopen');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
+  describe('scenario from the issue', () => {
+    it('renames and reopens a todo without changing the rest of the list', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+      await post('/todos/1/complete');
+
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 2, open: 1, done: 1 });
+
+      const renamed = await patch('/todos/1', { title: '  Новый заголовок  ' });
+      expect(renamed.status).toBe(200);
+      expect(await renamed.json()).toEqual({ id: 1, title: 'Новый заголовок', done: true });
+
+      const doneAfterRename = await get('/todos?filter=done');
+      expect(await doneAfterRename.json()).toEqual([{ id: 1, title: 'Новый заголовок', done: true }]);
+
+      const reopened = await post('/todos/1/reopen');
+      expect(reopened.status).toBe(200);
+      expect(await reopened.json()).toEqual({ id: 1, title: 'Новый заголовок', done: false });
+
+      const reopenedAgain = await post('/todos/1/reopen');
+      expect(reopenedAgain.status).toBe(200);
+      expect(await reopenedAgain.json()).toEqual({ id: 1, title: 'Новый заголовок', done: false });
+
+      const open = await get('/todos?filter=open');
+      expect(await open.json()).toEqual([
+        { id: 1, title: 'Новый заголовок', done: false },
+        { id: 2, title: 'Позвонить врачу', done: false },
+      ]);
+
+      const done = await get('/todos?filter=done');
+      expect(await done.json()).toEqual([]);
+
+      const statsAfter = await get('/todos/stats');
+      expect(await statsAfter.json()).toEqual({ total: 2, open: 2, done: 0 });
+
+      const before = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const badTitle = await patch('/todos/1', { title: '   ' });
+      expect(badTitle.status).toBe(400);
+      const missingTitle = await patch('/todos/1', {});
+      expect(missingTitle.status).toBe(400);
+      const wrongType = await patch('/todos/1', { title: 42 });
+      expect(wrongType.status).toBe(400);
+      const unknownRename = await patch('/todos/999', { title: 'заголовок' });
+      expect(unknownRename.status).toBe(404);
+      const unknownReopen = await post('/todos/999/reopen');
+      expect(unknownReopen.status).toBe(404);
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
     });
   });
 });
