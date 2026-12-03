@@ -1,6 +1,16 @@
-// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete,
+// POST /todos/bulk-complete/preview, POST /todos/bulk-complete.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
+import {
+  addTodo,
+  bulkComplete,
+  completeTodo,
+  emptyList,
+  listTodos,
+  previewBulkComplete,
+  todoStats,
+  type TodoList,
+} from './todos.js';
 
 let state: TodoList = emptyList();
 
@@ -14,6 +24,20 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   for await (const chunk of req) chunks.push(chunk as Buffer);
   const text = Buffer.concat(chunks).toString('utf8');
   return text.length === 0 ? {} : (JSON.parse(text) as Record<string, unknown>);
+}
+
+// Проверка формата поля ids: непустой массив положительных целых чисел.
+// Ошибка формата отдаётся как 400 общим обработчиком.
+function parseBulkIds(body: unknown): number[] {
+  const ids = body !== null && typeof body === 'object' ? (body as { ids?: unknown }).ids : undefined;
+  if (!Array.isArray(ids)) throw new Error('ids must be a non-empty array of positive integers');
+  if (ids.length === 0) throw new Error('ids must be a non-empty array of positive integers');
+  for (const id of ids) {
+    if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
+      throw new Error('ids must contain positive integers');
+    }
+  }
+  return ids as number[];
 }
 
 export function handle(req: IncomingMessage, res: ServerResponse): void {
@@ -38,6 +62,24 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/todos/bulk-complete/preview') {
+        const ids = parseBulkIds(await readJson(req));
+        const preview = previewBulkComplete(state, ids);
+        return send(res, 200, {
+          toComplete: preview.toComplete,
+          alreadyDone: preview.alreadyDone,
+          missing: preview.missing,
+        });
+      }
+      if (req.method === 'POST' && url.pathname === '/todos/bulk-complete') {
+        const ids = parseBulkIds(await readJson(req));
+        const outcome = bulkComplete(state, ids);
+        if (outcome.missing.length > 0) {
+          return send(res, 404, { missing: outcome.missing });
+        }
+        state = outcome.list;
+        return send(res, 200, { completed: outcome.completed, alreadyDone: outcome.alreadyDone });
       }
       return send(res, 404, { error: 'not found' });
     } catch (error) {

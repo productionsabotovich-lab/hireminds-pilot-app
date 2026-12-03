@@ -145,4 +145,136 @@ describe('server routes', () => {
       expect(await res.text()).toBe('{"error":"not found"}');
     });
   });
+
+  describe('bulk complete', () => {
+    // Три дела: первое и третье открыты, второе выполнено.
+    async function threeTodosWithSecondDone(): Promise<void> {
+      await post('/todos', { title: 'a' });
+      await post('/todos', { title: 'b' });
+      await post('/todos', { title: 'c' });
+      await post('/todos/2/complete');
+    }
+
+    it('previews the changes without touching the state', async () => {
+      await threeTodosWithSecondDone();
+
+      const res = await post('/todos/bulk-complete/preview', { ids: [1, 2, 999, 1] });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"toComplete":[1],"alreadyDone":[2],"missing":[999]}');
+
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+      expect(await (await get('/todos')).text()).toBe(
+        '[{"id":1,"title":"a","done":false},{"id":2,"title":"b","done":true},{"id":3,"title":"c","done":false}]',
+      );
+    });
+
+    it('always returns the three keys of the preview', async () => {
+      await post('/todos', { title: 'a' });
+
+      const res = await post('/todos/bulk-complete/preview', { ids: [1] });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"toComplete":[1],"alreadyDone":[],"missing":[]}');
+    });
+
+    it('does not complete anything when an id is missing', async () => {
+      await threeTodosWithSecondDone();
+      const before = await (await get('/todos')).text();
+
+      const res = await post('/todos/bulk-complete', { ids: [1, 2, 999, 1] });
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"missing":[999]}');
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+      const todos = (await (await get('/todos')).json()) as { id: number; done: boolean }[];
+      expect(todos.find((t) => t.id === 1)?.done).toBe(false);
+    });
+
+    it('completes the open todos of the set', async () => {
+      await threeTodosWithSecondDone();
+
+      const res = await post('/todos/bulk-complete', { ids: [1, 2, 1] });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"completed":[1],"alreadyDone":[2]}');
+
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":1,"done":2}');
+      const todos = (await (await get('/todos')).json()) as { id: number; done: boolean }[];
+      expect(todos.find((t) => t.id === 1)?.done).toBe(true);
+      expect(todos.find((t) => t.id === 3)?.done).toBe(false);
+    });
+
+    it('completes nothing when the same set is sent again', async () => {
+      await threeTodosWithSecondDone();
+      await post('/todos/bulk-complete', { ids: [1, 2, 1] });
+
+      const res = await post('/todos/bulk-complete', { ids: [1, 2, 1] });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"completed":[],"alreadyDone":[1,2]}');
+
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":1,"done":2}');
+    });
+
+    it('rejects an invalid ids format with 400 on both routes', async () => {
+      const bodies = [{}, { ids: [] }, { ids: '1' }, { ids: ['1'] }, { ids: [0] }, { ids: [-1] }, { ids: [1.5] }];
+
+      for (const body of bodies) {
+        for (const path of ['/todos/bulk-complete/preview', '/todos/bulk-complete']) {
+          const res = await post(path, body);
+          expect(res.status, `${path} ${JSON.stringify(body)}`).toBe(400);
+          expect(Object.keys((await res.json()) as Record<string, unknown>)).toEqual(['error']);
+        }
+      }
+    });
+
+    it('does not change the state after a 400 response', async () => {
+      await threeTodosWithSecondDone();
+      const before = await (await get('/todos')).text();
+
+      await post('/todos/bulk-complete/preview', { ids: [] });
+      await post('/todos/bulk-complete', { ids: ['1'] });
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+    });
+
+    it('keeps the existing 404 for other methods and paths', async () => {
+      for (const path of ['/todos/bulk-complete', '/todos/bulk-complete/preview']) {
+        const res = await get(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+
+      const withSlash = await post('/todos/bulk-complete/', { ids: [1] });
+      expect(withSlash.status).toBe(404);
+      expect(await withSlash.text()).toBe('{"error":"not found"}');
+    });
+
+    it('follows the acceptance scenario end to end', async () => {
+      await threeTodosWithSecondDone();
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+
+      const preview = await post('/todos/bulk-complete/preview', { ids: [1, 2, 999, 1] });
+      expect(preview.status).toBe(200);
+      expect(await preview.text()).toBe('{"toComplete":[1],"alreadyDone":[2],"missing":[999]}');
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+
+      const missing = await post('/todos/bulk-complete', { ids: [1, 2, 999, 1] });
+      expect(missing.status).toBe(404);
+      expect(await missing.text()).toBe('{"missing":[999]}');
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":2,"done":1}');
+
+      const applied = await post('/todos/bulk-complete', { ids: [1, 2, 1] });
+      expect(applied.status).toBe(200);
+      expect(await applied.text()).toBe('{"completed":[1],"alreadyDone":[2]}');
+
+      const repeated = await post('/todos/bulk-complete', { ids: [1, 2, 1] });
+      expect(repeated.status).toBe(200);
+      expect(await repeated.text()).toBe('{"completed":[],"alreadyDone":[1,2]}');
+
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":3,"open":1,"done":2}');
+      const todos = (await (await get('/todos')).json()) as { id: number; done: boolean }[];
+      expect(todos.find((t) => t.id === 3)?.done).toBe(false);
+    });
+  });
 });
