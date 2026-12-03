@@ -22,6 +22,28 @@ export function completeTodo(list: TodoList, id: number): TodoList {
   return { ...list, items: list.items.map((t) => (t.id === id ? { ...t, done: true } : t)) };
 }
 
+// Переименование дела: меняется только заголовок, ID, статус и место в списке прежние.
+export function renameTodo(list: TodoList, id: number, title: string): { list: TodoList; todo: Todo } {
+  const index = list.items.findIndex((t) => t.id === id);
+  if (index === -1) throw new Error(`todo ${id} not found`);
+  const trimmed = title.trim();
+  if (trimmed.length === 0) throw new Error('title is empty');
+  const todo: Todo = { ...list.items[index], title: trimmed };
+  const items = list.items.map((t, i) => (i === index ? todo : t));
+  return { list: { ...list, items }, todo };
+}
+
+// Повторное открытие дела: снимается отметка о выполнении, ID, заголовок и место прежние.
+// Повторный вызов на уже открытом деле ничего не меняет.
+export function reopenTodo(list: TodoList, id: number): { list: TodoList; todo: Todo } {
+  const index = list.items.findIndex((t) => t.id === id);
+  if (index === -1) throw new Error(`todo ${id} not found`);
+  const current = list.items[index];
+  const todo: Todo = current.done ? { ...current, done: false } : current;
+  const items = list.items.map((t, i) => (i === index ? todo : t));
+  return { list: { ...list, items }, todo };
+}
+
 export function listTodos(list: TodoList, filter: 'all' | 'open' | 'done' = 'all'): Todo[] {
   if (filter === 'open') return list.items.filter((t) => !t.done);
   if (filter === 'done') return list.items.filter((t) => t.done);
