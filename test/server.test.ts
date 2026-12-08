@@ -1,7 +1,14 @@
 // HTTP-поведение маршрутов. Состояние `state` — переменная модуля src/server.ts,
 // поэтому перед каждым кейсом реестр модулей сбрасывается и модуль импортируется заново.
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Ожидаемая версия читается тестом из package.json приложения, а не из реализации:
+// проверка «значение совпадает с версией в package.json» переживает смену версии.
+const appVersion = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
+).version;
 
 describe('server routes', () => {
   let server: Server;
@@ -104,6 +111,57 @@ describe('server routes', () => {
       const res = await post('/todos/stats');
       expect(res.status).toBe(404);
       expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
+  describe('GET /version', () => {
+    it('returns the application version from package.json', async () => {
+      const res = await get('/version');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe(`{"version":"${appVersion}"}`);
+    });
+
+    it('returns exactly one string field version', async () => {
+      const body = (await (await get('/version')).json()) as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(['version']);
+      expect(typeof body.version).toBe('string');
+      expect(body.version).toBe(appVersion);
+    });
+
+    it('ignores query parameters', async () => {
+      const plain = await (await get('/version')).text();
+      expect(await (await get('/version?probe=1')).text()).toBe(plain);
+      expect(await (await get('/version?client=web')).text()).toBe(plain);
+      expect(await (await get('/version?filter=open')).text()).toBe(plain);
+    });
+
+    it('keeps the existing 404 for other methods and for near paths', async () => {
+      const posted = await post('/version');
+      expect(posted.status).toBe(404);
+      expect(await posted.text()).toBe('{"error":"not found"}');
+
+      for (const path of ['/version/', '/Version']) {
+        const res = await get(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+
+    it('does not change the todo list and does not skip ids', async () => {
+      await addTodo('a');
+
+      const todosBefore = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      await get('/version');
+
+      expect(await (await get('/todos')).text()).toBe(todosBefore);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
     });
   });
 
