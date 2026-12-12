@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, emptyList, findTodo, listTodos, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -23,6 +23,58 @@ describe('todos', () => {
 
   it('fails to complete an unknown todo', () => {
     expect(() => completeTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+});
+
+describe('findTodo', () => {
+  function listWithTwo(): ReturnType<typeof addTodo>['list'] {
+    let { list } = addTodo(emptyList(), 'a');
+    list = addTodo(list, 'b').list;
+    return list;
+  }
+
+  it('finds a todo by its id', () => {
+    const list = listWithTwo();
+    expect(findTodo(list, 1)).toEqual({ id: 1, title: 'a', done: false });
+    expect(findTodo(list, 2)).toEqual({ id: 2, title: 'b', done: false });
+  });
+
+  it('returns the current state of a completed todo', () => {
+    const list = completeTodo(listWithTwo(), 1);
+    expect(findTodo(list, 1)).toEqual({ id: 1, title: 'a', done: true });
+  });
+
+  it('returns undefined for an unknown id', () => {
+    expect(findTodo(listWithTwo(), 9)).toBeUndefined();
+  });
+
+  it('returns undefined for an empty list', () => {
+    expect(findTodo(emptyList(), 1)).toBeUndefined();
+  });
+
+  it('does not mutate the list', () => {
+    const list = listWithTwo();
+    const items = list.items;
+    const elements = [...list.items];
+    const nextId = list.nextId;
+
+    findTodo(list, 1);
+
+    expect(list.nextId).toBe(nextId);
+    expect(list.items).toBe(items);
+    expect(list.items).toHaveLength(elements.length);
+    expect(list.items.map((t) => t.id)).toEqual(elements.map((t) => t.id));
+    expect(list.items.every((t, i) => t === elements[i])).toBe(true);
+  });
+
+  it('does not throw on a frozen list', () => {
+    const frozen = Object.freeze(listWithTwo());
+    expect(findTodo(frozen, 1)).toEqual({ id: 1, title: 'a', done: false });
+  });
+
+  it('is deterministic', () => {
+    const list = listWithTwo();
+    expect(findTodo(list, 1)).toEqual(findTodo(list, 1));
   });
 });
 
