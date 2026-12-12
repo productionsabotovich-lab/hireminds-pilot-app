@@ -145,4 +145,128 @@ describe('server routes', () => {
       expect(await res.text()).toBe('{"error":"not found"}');
     });
   });
+
+  describe('POST /todos/clear-completed', () => {
+    it('removes completed todos and keeps the open ones in order', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await addTodo('c');
+      await post('/todos/2/complete');
+
+      const res = await post('/todos/clear-completed');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"removed":1}');
+
+      const todos = await get('/todos');
+      expect(await todos.json()).toEqual([
+        { id: 1, title: 'a', done: false },
+        { id: 3, title: 'c', done: false },
+      ]);
+
+      const stats = await get('/todos/stats');
+      expect(await stats.text()).toBe('{"total":2,"open":2,"done":0}');
+    });
+
+    it('removes nothing from an empty list', async () => {
+      const res = await post('/todos/clear-completed');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"removed":0}');
+    });
+
+    it('removes every completed todo at once', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await addTodo('c');
+      await post('/todos/1/complete');
+      await post('/todos/3/complete');
+
+      const res = await post('/todos/clear-completed');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"removed":2}');
+    });
+
+    it('is idempotent', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const first = await post('/todos/clear-completed');
+      expect(await first.text()).toBe('{"removed":1}');
+
+      const before = await (await get('/todos')).text();
+      const beforeStats = await (await get('/todos/stats')).text();
+
+      const second = await post('/todos/clear-completed');
+      expect(second.status).toBe(200);
+      expect(await second.text()).toBe('{"removed":0}');
+
+      expect(await (await get('/todos')).text()).toBe(before);
+      expect(await (await get('/todos/stats')).text()).toBe(beforeStats);
+    });
+
+    it('does not reuse the ids of removed todos', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await addTodo('c');
+      await post('/todos/1/complete');
+      await post('/todos/3/complete');
+      await post('/todos/clear-completed');
+
+      const res = await post('/todos', { title: 'd' });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({ id: 4, title: 'd', done: false });
+    });
+
+    it('ignores the request body', async () => {
+      const res = await fetch(`${baseUrl}/todos/clear-completed`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: 'not-json',
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"removed":0}');
+    });
+
+    it('keeps the existing 404 for other methods', async () => {
+      const res = await get('/todos/clear-completed');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('keeps the existing 404 for the path with a trailing slash', async () => {
+      const res = await post('/todos/clear-completed/');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('does not change the existing routes', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      expect(await (await get('/todos')).text()).toBe(
+        '[{"id":1,"title":"a","done":true},{"id":2,"title":"b","done":false}]',
+      );
+      expect(await (await get('/todos?filter=open')).text()).toBe(
+        '[{"id":2,"title":"b","done":false}]',
+      );
+      expect(await (await get('/todos?filter=done')).text()).toBe(
+        '[{"id":1,"title":"a","done":true}]',
+      );
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":2,"open":1,"done":1}');
+
+      const created = await post('/todos', { title: 'c' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 3, title: 'c', done: false });
+
+      const completed = await post('/todos/2/complete');
+      expect(completed.status).toBe(200);
+      expect(await completed.json()).toEqual({ ok: true });
+
+      const unknown = await post('/todos/999/complete');
+      expect(unknown.status).toBe(400);
+      expect(await unknown.text()).toBe('{"error":"todo 999 not found"}');
+    });
+  });
 });

@@ -6,6 +6,8 @@ export type TodoList = { nextId: number; items: Todo[] };
 
 export type TodoStats = { total: number; open: number; done: number };
 
+export type ClearCompletedResult = { list: TodoList; removed: number };
+
 export function emptyList(): TodoList {
   return { nextId: 1, items: [] };
 }
@@ -26,6 +28,13 @@ export function listTodos(list: TodoList, filter: 'all' | 'open' | 'done' = 'all
   if (filter === 'open') return list.items.filter((t) => !t.done);
   if (filter === 'done') return list.items.filter((t) => t.done);
   return list.items;
+}
+
+// Очистка выполненных дел: удаляются все дела с done === true, открытые остаются
+// теми же объектами в исходном порядке. nextId не меняется, вход не мутируется.
+export function clearCompleted(list: TodoList): ClearCompletedResult {
+  const items = list.items.filter((t) => !t.done);
+  return { list: { nextId: list.nextId, items }, removed: list.items.length - items.length };
 }
 
 // Сводка по списку: всего, открыто и выполнено. Счёт по флагу done, вход не мутируется.
