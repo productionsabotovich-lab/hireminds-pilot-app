@@ -1,6 +1,15 @@
-// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete,
+// DELETE /todos/:id.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
+import {
+  addTodo,
+  completeTodo,
+  deleteTodo,
+  emptyList,
+  listTodos,
+  todoStats,
+  type TodoList,
+} from './todos.js';
 
 let state: TodoList = emptyList();
 
@@ -19,6 +28,8 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 export function handle(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const complete = url.pathname.match(/^\/todos\/(\d+)\/complete$/);
+  // Идентификатор удаления — только каноническое положительное целое: ведущие нули запрещены.
+  const removal = url.pathname.match(/^\/todos\/([1-9]\d*)$/);
   void (async () => {
     try {
       if (req.method === 'GET' && url.pathname === '/todos') {
@@ -38,6 +49,13 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE' && removal) {
+        const id = Number(removal[1]);
+        if (!state.items.some((t) => t.id === id)) return send(res, 404, { error: 'not found' });
+        const result = deleteTodo(state, id);
+        state = result.list;
+        return send(res, 200, result.todo);
       }
       return send(res, 404, { error: 'not found' });
     } catch (error) {

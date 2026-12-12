@@ -36,6 +36,14 @@ describe('server routes', () => {
     });
   }
 
+  async function del(path: string, body?: unknown): Promise<Response> {
+    return fetch(`${baseUrl}${path}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
   async function addTodo(title: string): Promise<void> {
     const res = await post('/todos', { title });
     expect(res.status).toBe(201);
@@ -104,6 +112,171 @@ describe('server routes', () => {
       const res = await post('/todos/stats');
       expect(res.status).toBe(404);
       expect(await res.text()).toBe('{"error":"not found"}');
+    });
+  });
+
+  describe('DELETE /todos/:id', () => {
+    it('deletes an existing todo and returns it', async () => {
+      await addTodo('Купить хлеб');
+      const listed = (await (await get('/todos')).json()) as { id: number; title: string; done: boolean }[];
+
+      const res = await del('/todos/1');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"id":1,"title":"Купить хлеб","done":false}');
+      expect(await (await get('/todos')).json()).toEqual([]);
+      expect(listed).toEqual([{ id: 1, title: 'Купить хлеб', done: false }]);
+    });
+
+    it('returns a completed todo with its actual state', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+
+      const res = await del('/todos/1');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"id":1,"title":"a","done":true}');
+    });
+
+    it('removes the todo from the list and from the stats', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await addTodo('c');
+      await post('/todos/2/complete');
+
+      const before = (await (await get('/todos')).json()) as { id: number; title: string; done: boolean }[];
+      const res = await del('/todos/1');
+      expect(res.status).toBe(200);
+
+      expect(await (await get('/todos')).json()).toEqual([before[1], before[2]]);
+      expect(await (await get('/todos?filter=open')).json()).toEqual([before[2]]);
+      expect(await (await get('/todos?filter=done')).json()).toEqual([before[1]]);
+
+      const stats = (await (await get('/todos/stats')).json()) as {
+        total: number;
+        open: number;
+        done: number;
+      };
+      expect(stats).toEqual({ total: 2, open: 1, done: 1 });
+      expect(stats.total).toBe(stats.open + stats.done);
+    });
+
+    it('does not change the other todos', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      const before = await (await get('/todos')).text();
+      await del('/todos/2');
+      const after = await (await get('/todos')).text();
+
+      expect(after).toBe(JSON.stringify([{ id: 1, title: 'a', done: true }]));
+      expect(after).not.toBe(before);
+    });
+
+    it('returns 404 for a repeated deletion', async () => {
+      await addTodo('a');
+      expect((await del('/todos/1')).status).toBe(200);
+
+      const res = await del('/todos/1');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('returns 404 for an unknown id', async () => {
+      await addTodo('a');
+      const res = await del('/todos/999');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('returns 404 on an empty list', async () => {
+      const res = await del('/todos/1');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('returns 404 for a non-numeric or non-positive id', async () => {
+      await addTodo('a');
+      for (const path of ['/todos/abc', '/todos/0', '/todos/-1', '/todos/1.5']) {
+        const res = await del(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+
+    it('rejects leading zeros even when such a todo exists', async () => {
+      for (let i = 0; i < 7; i += 1) await addTodo(`t${i}`);
+
+      for (const path of ['/todos/007', '/todos/01', '/todos/00']) {
+        const res = await del(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+
+      const listed = (await (await get('/todos')).json()) as { id: number }[];
+      expect(listed.map((t) => t.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it('deletes a todo with a multi-digit id', async () => {
+      for (let i = 0; i < 10; i += 1) await addTodo(`t${i}`);
+
+      const res = await del('/todos/10');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"id":10,"title":"t9","done":false}');
+    });
+
+    it('returns 404 for invalid paths', async () => {
+      await addTodo('a');
+      for (const path of ['/todos', '/todos/1/complete', '/todos/1/', '/todos/']) {
+        const res = await del(path);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('{"error":"not found"}');
+      }
+    });
+
+    it('keeps the existing 404 for other methods', async () => {
+      const res = await post('/todos/1');
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('{"error":"not found"}');
+    });
+
+    it('ignores query parameters and the request body', async () => {
+      await addTodo('a');
+      const withQuery = await del('/todos/1?filter=open');
+      expect(withQuery.status).toBe(200);
+      expect(await withQuery.text()).toBe('{"id":1,"title":"a","done":false}');
+
+      await addTodo('b');
+      const withBody = await del('/todos/2', { ignored: true });
+      expect(withBody.status).toBe(200);
+      expect(await withBody.text()).toBe('{"id":2,"title":"b","done":false}');
+    });
+
+    it('does not reuse the deleted id', async () => {
+      await addTodo('a');
+      await del('/todos/1');
+
+      const created = await post('/todos', { title: 'b' });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toEqual({ id: 2, title: 'b', done: false });
+    });
+
+    it('keeps the behaviour of the existing routes', async () => {
+      await addTodo('a');
+      await addTodo('b');
+      await post('/todos/1/complete');
+
+      expect(await (await get('/todos')).text()).toBe(
+        JSON.stringify([
+          { id: 1, title: 'a', done: true },
+          { id: 2, title: 'b', done: false },
+        ]),
+      );
+      expect(await (await get('/todos/stats')).text()).toBe('{"total":2,"open":1,"done":1}');
+
+      const unknown = await post('/todos/999/complete');
+      expect(unknown.status).toBe(400);
+      expect(await unknown.text()).toBe('{"error":"todo 999 not found"}');
     });
   });
 

@@ -22,6 +22,18 @@ export function completeTodo(list: TodoList, id: number): TodoList {
   return { ...list, items: list.items.map((t) => (t.id === id ? { ...t, done: true } : t)) };
 }
 
+// Удаление дела по идентификатору. Возвращает удалённое дело и новый список без него.
+// Вход не мутируется, nextId не уменьшается: идентификаторы не переиспользуются.
+export function deleteTodo(list: TodoList, id: number): { list: TodoList; todo: Todo } {
+  const index = list.items.findIndex((t) => t.id === id);
+  if (index === -1) throw new Error(`todo ${id} not found`);
+  const todo = list.items[index];
+  return {
+    list: { nextId: list.nextId, items: list.items.filter((_, i) => i !== index) },
+    todo,
+  };
+}
+
 export function listTodos(list: TodoList, filter: 'all' | 'open' | 'done' = 'all'): Todo[] {
   if (filter === 'open') return list.items.filter((t) => !t.done);
   if (filter === 'done') return list.items.filter((t) => t.done);

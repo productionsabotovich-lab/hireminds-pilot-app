@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, deleteTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -23,6 +23,81 @@ describe('todos', () => {
 
   it('fails to complete an unknown todo', () => {
     expect(() => completeTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+});
+
+describe('deleteTodo', () => {
+  function listWithThree(): ReturnType<typeof addTodo>['list'] {
+    let { list } = addTodo(emptyList(), 'a');
+    list = addTodo(list, 'b').list;
+    list = addTodo(list, 'c').list;
+    return list;
+  }
+
+  it('removes the todo and returns it', () => {
+    const list = listWithThree();
+    const { list: next, todo } = deleteTodo(list, 1);
+
+    expect(todo).toEqual({ id: 1, title: 'a', done: false });
+    expect(next.items.map((t) => t.id)).toEqual([2, 3]);
+    expect(next.nextId).toBe(list.nextId);
+  });
+
+  it('keeps the other todos as is', () => {
+    const list = listWithThree();
+    const before = [...list.items];
+    const { list: next } = deleteTodo(list, 2);
+
+    expect(next.items).toHaveLength(2);
+    expect(next.items[0]).toBe(before[0]);
+    expect(next.items[1]).toBe(before[2]);
+    expect(next.items.map((t) => t.done)).toEqual([false, false]);
+  });
+
+  it('returns a completed todo with its actual state', () => {
+    const list = completeTodo(listWithThree(), 2);
+    const { list: next, todo } = deleteTodo(list, 2);
+
+    expect(todo).toEqual({ id: 2, title: 'b', done: true });
+    expect(next.items.map((t) => t.id)).toEqual([1, 3]);
+  });
+
+  it('empties the list when the only todo is removed', () => {
+    const list = addTodo(emptyList(), 'a').list;
+    const { list: next } = deleteTodo(list, 1);
+
+    expect(next.items).toEqual([]);
+    expect(next.nextId).toBe(list.nextId);
+  });
+
+  it('fails to delete an unknown todo', () => {
+    expect(() => deleteTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+
+  it('does not mutate the list', () => {
+    const list = listWithThree();
+    const items = list.items;
+    const elements = [...list.items];
+    const nextId = list.nextId;
+
+    deleteTodo(list, 2);
+
+    expect(list.nextId).toBe(nextId);
+    expect(list.items).toBe(items);
+    expect(list.items).toHaveLength(elements.length);
+    expect(list.items.every((t, i) => t === elements[i])).toBe(true);
+    expect(list.items.map((t) => ({ ...t }))).toEqual(elements.map((t) => ({ ...t })));
+  });
+
+  it('does not throw on a frozen list', () => {
+    const frozen = Object.freeze(listWithThree());
+    const { todo } = deleteTodo(frozen, 1);
+    expect(todo).toEqual({ id: 1, title: 'a', done: false });
+  });
+
+  it('is deterministic', () => {
+    const list = listWithThree();
+    expect(deleteTodo(list, 2)).toEqual(deleteTodo(list, 2));
   });
 });
 
