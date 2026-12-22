@@ -28,6 +28,13 @@ export function listTodos(list: TodoList, filter: 'all' | 'open' | 'done' = 'all
   return list.items;
 }
 
+// Удаление всех выполненных дел. Удаляются только дела с done === true, открытые дела
+// сохраняются как есть, nextId не меняется, вход не мутируется.
+export function clearCompletedTodos(list: TodoList): { list: TodoList; removed: number } {
+  const items = list.items.filter((todo) => todo.done !== true);
+  return { list: { nextId: list.nextId, items }, removed: list.items.length - items.length };
+}
+
 // Сводка по списку: всего, открыто и выполнено. Счёт по флагу done, вход не мутируется.
 export function todoStats(list: TodoList): TodoStats {
   let done = 0;
