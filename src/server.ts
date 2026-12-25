@@ -1,6 +1,6 @@
-// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete.
+// HTTP-интерфейс над списком дел: GET /todos, GET /todos/stats, POST /todos, POST /todos/:id/complete, POST /todos/:id/reopen.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats, type TodoList } from './todos.js';
+import { addTodo, completeTodo, emptyList, listTodos, reopenTodo, todoStats, type TodoList } from './todos.js';
 
 let state: TodoList = emptyList();
 
@@ -19,6 +19,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 export function handle(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const complete = url.pathname.match(/^\/todos\/(\d+)\/complete$/);
+  const reopen = url.pathname.match(/^\/todos\/(\d+)\/reopen$/);
   void (async () => {
     try {
       if (req.method === 'GET' && url.pathname === '/todos') {
@@ -37,6 +38,10 @@ export function handle(req: IncomingMessage, res: ServerResponse): void {
       }
       if (req.method === 'POST' && complete) {
         state = completeTodo(state, Number(complete[1]));
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && reopen) {
+        state = reopenTodo(state, Number(reopen[1]));
         return send(res, 200, { ok: true });
       }
       return send(res, 404, { error: 'not found' });

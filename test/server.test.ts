@@ -107,6 +107,127 @@ describe('server routes', () => {
     });
   });
 
+  describe('POST /todos/:id/reopen', () => {
+    it('reopens a completed todo', async () => {
+      await addTodo('Купить хлеб');
+      await addTodo('Позвонить врачу');
+      await post('/todos/1/complete');
+
+      const res = await post('/todos/1/reopen');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await res.text()).toBe('{"ok":true}');
+
+      const all = await get('/todos');
+      expect(await all.json()).toEqual([
+        { id: 1, title: 'Купить хлеб', done: false },
+        { id: 2, title: 'Позвонить врачу', done: false },
+      ]);
+
+      const open = await get('/todos?filter=open');
+      expect(await open.json()).toEqual([
+        { id: 1, title: 'Купить хлеб', done: false },
+        { id: 2, title: 'Позвонить врачу', done: false },
+      ]);
+
+      const done = await get('/todos?filter=done');
+      expect(await done.json()).toEqual([]);
+
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 2, open: 2, done: 0 });
+    });
+
+    it('is idempotent over HTTP', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+
+      const first = await post('/todos/1/reopen');
+      expect(first.status).toBe(200);
+      expect(await first.text()).toBe('{"ok":true}');
+      const listAfterFirst = await (await get('/todos')).text();
+      const statsAfterFirst = await (await get('/todos/stats')).text();
+
+      const second = await post('/todos/1/reopen');
+      expect(second.status).toBe(200);
+      expect(await second.text()).toBe('{"ok":true}');
+
+      expect(await (await get('/todos')).text()).toBe(listAfterFirst);
+      expect(await (await get('/todos/stats')).text()).toBe(statsAfterFirst);
+      expect(statsAfterFirst).toBe('{"total":1,"open":1,"done":0}');
+    });
+
+    it('keeps an already open todo open', async () => {
+      await addTodo('a');
+
+      const res = await post('/todos/1/reopen');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"ok":true}');
+
+      const all = await get('/todos');
+      expect(await all.json()).toEqual([{ id: 1, title: 'a', done: false }]);
+      const stats = await get('/todos/stats');
+      expect(await stats.json()).toEqual({ total: 1, open: 1, done: 0 });
+    });
+
+    it('reports an unknown todo and keeps the state', async () => {
+      await addTodo('a');
+      const listBefore = await (await get('/todos')).text();
+      const statsBefore = await (await get('/todos/stats')).text();
+
+      const res = await post('/todos/999/reopen');
+      expect(res.status).toBe(400);
+      expect(await res.text()).toBe('{"error":"todo 999 not found"}');
+
+      expect(await (await get('/todos')).text()).toBe(listBefore);
+      expect(await (await get('/todos/stats')).text()).toBe(statsBefore);
+    });
+
+    it('keeps the existing 404 for unknown paths and methods', async () => {
+      const nonNumeric = await post('/todos/abc/reopen');
+      expect(nonNumeric.status).toBe(404);
+      expect(await nonNumeric.text()).toBe('{"error":"not found"}');
+
+      const trailingSlash = await post('/todos/1/reopen/');
+      expect(trailingSlash.status).toBe(404);
+      expect(await trailingSlash.text()).toBe('{"error":"not found"}');
+
+      const wrongMethod = await get('/todos/1/reopen');
+      expect(wrongMethod.status).toBe(404);
+      expect(await wrongMethod.text()).toBe('{"error":"not found"}');
+    });
+
+    it('ignores the request body', async () => {
+      await addTodo('a');
+
+      const withoutBody = await post('/todos/1/reopen');
+      expect(withoutBody.status).toBe(200);
+      expect(await withoutBody.text()).toBe('{"ok":true}');
+
+      const withJson = await post('/todos/1/reopen', { done: true });
+      expect(withJson.status).toBe(200);
+      expect(await withJson.text()).toBe('{"ok":true}');
+
+      const broken = await fetch(`${baseUrl}/todos/1/reopen`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{bad',
+      });
+      expect(broken.status).toBe(200);
+      expect(await broken.text()).toBe('{"ok":true}');
+    });
+
+    it('ignores query parameters', async () => {
+      await addTodo('a');
+      await post('/todos/1/complete');
+
+      const res = await post('/todos/1/reopen?x=1');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('{"ok":true}');
+      const all = await get('/todos');
+      expect(await all.json()).toEqual([{ id: 1, title: 'a', done: false }]);
+    });
+  });
+
   describe('existing routes', () => {
     it('lists todos and filters them by state', async () => {
       await addTodo('a');
