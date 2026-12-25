@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { addTodo, completeTodo, emptyList, listTodos, reopenTodo, todoStats } from '../src/todos.js';
 
+// Список из двух дел, первое из которых выполнено.
+function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
+  let { list } = addTodo(emptyList(), 'a');
+  list = addTodo(list, 'b').list;
+  list = completeTodo(list, 1);
+  return list;
+}
+
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
     const { list, todo } = addTodo(emptyList(), ' Купить хлеб ');
@@ -27,13 +35,6 @@ describe('todos', () => {
 });
 
 describe('reopenTodo', () => {
-  function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
-    let { list } = addTodo(emptyList(), 'a');
-    list = addTodo(list, 'b').list;
-    list = completeTodo(list, 1);
-    return list;
-  }
-
   it('clears the done flag and keeps the todo in place', () => {
     const list = listWithOneDone();
     const reopened = reopenTodo(list, 1);
@@ -89,13 +90,6 @@ describe('reopenTodo', () => {
 });
 
 describe('todoStats', () => {
-  function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
-    let { list } = addTodo(emptyList(), 'a');
-    list = addTodo(list, 'b').list;
-    list = completeTodo(list, 1);
-    return list;
-  }
-
   it('counts zeros for an empty list', () => {
     expect(todoStats(emptyList())).toEqual({ total: 0, open: 0, done: 0 });
   });
