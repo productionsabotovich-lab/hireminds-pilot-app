@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addTodo, completeTodo, emptyList, listTodos, todoStats } from '../src/todos.js';
+import { addTodo, completeTodo, emptyList, listTodos, reopenTodo, todoStats } from '../src/todos.js';
+
+// Список из двух дел, первое из которых выполнено.
+function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
+  let { list } = addTodo(emptyList(), 'a');
+  list = addTodo(list, 'b').list;
+  list = completeTodo(list, 1);
+  return list;
+}
 
 describe('todos', () => {
   it('adds a todo with a sequential id', () => {
@@ -26,14 +34,62 @@ describe('todos', () => {
   });
 });
 
-describe('todoStats', () => {
-  function listWithOneDone(): ReturnType<typeof addTodo>['list'] {
-    let { list } = addTodo(emptyList(), 'a');
-    list = addTodo(list, 'b').list;
-    list = completeTodo(list, 1);
-    return list;
-  }
+describe('reopenTodo', () => {
+  it('clears the done flag and keeps the todo in place', () => {
+    const list = listWithOneDone();
+    const reopened = reopenTodo(list, 1);
 
+    expect(reopened.items[0]).toEqual({ id: 1, title: 'a', done: false });
+    expect(reopened.items.map((t) => t.id)).toEqual([1, 2]);
+    expect(reopened.items.map((t) => t.title)).toEqual(['a', 'b']);
+    expect(reopened.nextId).toBe(list.nextId);
+    expect(listTodos(reopened, 'open').map((t) => t.title)).toEqual(['a', 'b']);
+    expect(listTodos(reopened, 'done')).toEqual([]);
+  });
+
+  it('keeps done false when the todo is already open', () => {
+    const once = reopenTodo(listWithOneDone(), 1);
+    const twice = reopenTodo(once, 1);
+
+    expect(twice.items[0].done).toBe(false);
+    expect(twice).toEqual(once);
+  });
+
+  it('fails to reopen an unknown todo', () => {
+    expect(() => reopenTodo(emptyList(), 9)).toThrow('todo 9 not found');
+  });
+
+  it('does not mutate the list', () => {
+    const list = listWithOneDone();
+    const items = list.items;
+    const elements = [...list.items];
+    const nextId = list.nextId;
+
+    const reopened = reopenTodo(list, 1);
+
+    expect(list.nextId).toBe(nextId);
+    expect(list.items).toBe(items);
+    expect(list.items).toHaveLength(elements.length);
+    expect(list.items.every((t, i) => t === elements[i])).toBe(true);
+    expect(list.items.map((t) => ({ ...t }))).toEqual(elements.map((t) => ({ ...t })));
+    expect(list.items[0].done).toBe(true);
+    expect(reopened.items[0]).not.toBe(elements[0]);
+    expect(reopened.items[1]).toBe(elements[1]);
+  });
+
+  it('does not throw on a frozen list', () => {
+    const frozen = Object.freeze(listWithOneDone());
+    expect(() => reopenTodo(frozen, 1)).not.toThrow();
+    expect(reopenTodo(frozen, 1).items[0].done).toBe(false);
+  });
+
+  it('is deterministic', () => {
+    const list = listWithOneDone();
+    expect(reopenTodo(list, 1)).toEqual(reopenTodo(list, 1));
+  });
+});
+
+describe('todoStats', () => {
   it('counts zeros for an empty list', () => {
     expect(todoStats(emptyList())).toEqual({ total: 0, open: 0, done: 0 });
   });

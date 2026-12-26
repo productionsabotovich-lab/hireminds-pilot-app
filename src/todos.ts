@@ -22,6 +22,12 @@ export function completeTodo(list: TodoList, id: number): TodoList {
   return { ...list, items: list.items.map((t) => (t.id === id ? { ...t, done: true } : t)) };
 }
 
+// Повторное открытие дела: снятие отметки о выполнении. Вход не мутируется.
+export function reopenTodo(list: TodoList, id: number): TodoList {
+  if (!list.items.some((t) => t.id === id)) throw new Error(`todo ${id} not found`);
+  return { ...list, items: list.items.map((t) => (t.id === id ? { ...t, done: false } : t)) };
+}
+
 export function listTodos(list: TodoList, filter: 'all' | 'open' | 'done' = 'all'): Todo[] {
   if (filter === 'open') return list.items.filter((t) => !t.done);
   if (filter === 'done') return list.items.filter((t) => t.done);
